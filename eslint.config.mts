@@ -35,7 +35,7 @@ export default defineConfig(
 				'warn',
 				{
 					enforceCamelCaseLower: true,
-					ignoreWords: ['Quotify', 'Anki', 'IDs'],
+					ignoreWords: ['Quotify'],
 				},
 			],
 			// Keep display() because minAppVersion is 0.15.0 (below 1.13.0).

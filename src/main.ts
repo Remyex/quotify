@@ -61,9 +61,8 @@ export default class QuotifyPlugin extends Plugin implements QuotifySettingsHost
 				while (this.hasPendingSave) {
 					this.hasPendingSave = false;
 					const snapshot: QuotifySettings = {
-						ankiIdPrefix: this.pluginSettings.ankiIdPrefix,
-						ankiTagsPrefix: this.pluginSettings.ankiTagsPrefix,
-						deleteMarker: this.pluginSettings.deleteMarker,
+						protectFrontmatter: this.pluginSettings.protectFrontmatter,
+						rules: this.pluginSettings.rules.map((rule) => ({ ...rule })),
 					};
 					await this.saveData(snapshot);
 				}

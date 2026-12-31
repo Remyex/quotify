@@ -1,9 +1,5 @@
 import { Editor, Notice } from 'obsidian';
-import {
-	computeProtectedMask,
-	isInsideOpenMd5Block,
-	MAX_MD5_LOOKBACK,
-} from './protection';
+import { computeProtectedMaskForRange, DocumentLineReader } from './protection';
 import {
 	orderSelection,
 	shiftSelection,
@@ -28,13 +24,11 @@ function restoreSelection(
 	}
 }
 
-function getLinesBefore(editor: Editor, lineNo: number): string[] {
-	const fromLine = Math.max(0, lineNo - MAX_MD5_LOOKBACK);
-	const linesBefore: string[] = [];
-	for (let i = fromLine; i < lineNo; i++) {
-		linesBefore.push(editor.getLine(i) ?? '');
-	}
-	return linesBefore;
+function createEditorReader(editor: Editor): DocumentLineReader {
+	return {
+		lineCount: editor.lineCount(),
+		getLine: (line: number): string => editor.getLine(line) ?? '',
+	};
 }
 
 function getOrderedEditorSelection(editor: Editor) {
@@ -42,11 +36,12 @@ function getOrderedEditorSelection(editor: Editor) {
 }
 
 export function integrateEditor(editor: Editor, settings: QuotifySettings): void {
+	const reader = createEditorReader(editor);
+
 	if (!editor.somethingSelected()) {
 		const pos = editor.getCursor();
-		const lineText = editor.getLine(pos.line) ?? '';
-		const startedInMd5Block = isInsideOpenMd5Block(getLinesBefore(editor, pos.line));
-		const isProtected = computeProtectedMask([lineText], settings, startedInMd5Block)[0] ?? false;
+		const lineText = reader.getLine(pos.line);
+		const isProtected = computeProtectedMaskForRange(reader, pos.line, 1, settings)[0] ?? false;
 
 		const result = transformIntegrateLine(lineText, pos.ch, isProtected);
 		if (result.blocked) {
@@ -61,8 +56,7 @@ export function integrateEditor(editor: Editor, settings: QuotifySettings): void
 
 	const { start, end, isReversed } = getOrderedEditorSelection(editor);
 	const lines = editor.getSelection().split('\n');
-	const startedInMd5Block = isInsideOpenMd5Block(getLinesBefore(editor, start.line));
-	const protectedMask = computeProtectedMask(lines, settings, startedInMd5Block);
+	const protectedMask = computeProtectedMaskForRange(reader, start.line, lines.length, settings);
 	const result = transformIntegrateSelection(lines, start.ch, protectedMask);
 
 	editor.replaceSelection(result.newLines.join('\n'));

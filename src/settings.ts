@@ -1,8 +1,47 @@
-import { App, Plugin, PluginSettingTab, Setting } from 'obsidian';
-import { DEFAULT_SETTINGS, QuotifySettings } from './types';
+import { App, Plugin, PluginSettingTab, setIcon, Setting } from 'obsidian';
+import { isRuleKind, validateProtectionRule } from './protection';
+import { ProtectionRule, QuotifySettings, RULE_KIND_LABELS } from './types';
+import { createRuleId, ProtectionRuleModal } from './ui/ruleModal';
 
 function hasOwn(obj: object, key: string): boolean {
 	return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function sanitizeRule(raw: unknown): ProtectionRule | null {
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+		return null;
+	}
+	const record = raw as Record<string, unknown>;
+	if (!hasOwn(record, 'kind') || !isRuleKind(record.kind)) {
+		return null;
+	}
+	if (!hasOwn(record, 'pattern') || typeof record.pattern !== 'string') {
+		return null;
+	}
+
+	const rule: ProtectionRule = {
+		id:
+			hasOwn(record, 'id') && typeof record.id === 'string' && record.id.trim().length > 0
+				? record.id
+				: createRuleId(),
+		name: hasOwn(record, 'name') && typeof record.name === 'string' ? record.name : '',
+		enabled: hasOwn(record, 'enabled') && typeof record.enabled === 'boolean' ? record.enabled : true,
+		kind: record.kind,
+		pattern: record.pattern,
+		caseSensitive:
+			hasOwn(record, 'caseSensitive') && typeof record.caseSensitive === 'boolean'
+				? record.caseSensitive
+				: false,
+	};
+
+	if (rule.kind === 'block') {
+		rule.endPattern =
+			hasOwn(record, 'endPattern') && typeof record.endPattern === 'string'
+				? record.endPattern
+				: '';
+	}
+
+	return rule;
 }
 
 /**
@@ -10,9 +49,8 @@ function hasOwn(obj: object, key: string): boolean {
  */
 export function sanitizeSettings(raw: unknown): QuotifySettings {
 	const result: QuotifySettings = {
-		ankiIdPrefix: DEFAULT_SETTINGS.ankiIdPrefix,
-		ankiTagsPrefix: DEFAULT_SETTINGS.ankiTagsPrefix,
-		deleteMarker: DEFAULT_SETTINGS.deleteMarker,
+		protectFrontmatter: false,
+		rules: [],
 	};
 
 	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -20,17 +58,32 @@ export function sanitizeSettings(raw: unknown): QuotifySettings {
 	}
 
 	const record = raw as Record<string, unknown>;
-	if (hasOwn(record, 'ankiIdPrefix') && typeof record.ankiIdPrefix === 'string') {
-		result.ankiIdPrefix = record.ankiIdPrefix;
+	if (hasOwn(record, 'protectFrontmatter') && typeof record.protectFrontmatter === 'boolean') {
+		result.protectFrontmatter = record.protectFrontmatter;
 	}
-	if (hasOwn(record, 'ankiTagsPrefix') && typeof record.ankiTagsPrefix === 'string') {
-		result.ankiTagsPrefix = record.ankiTagsPrefix;
-	}
-	if (hasOwn(record, 'deleteMarker') && typeof record.deleteMarker === 'string') {
-		result.deleteMarker = record.deleteMarker;
+
+	if (hasOwn(record, 'rules') && Array.isArray(record.rules)) {
+		for (const item of record.rules) {
+			const rule = sanitizeRule(item);
+			if (rule) {
+				result.rules.push(rule);
+			}
+		}
 	}
 
 	return result;
+}
+
+function formatRuleSummary(rule: ProtectionRule): string {
+	const kindLabel = RULE_KIND_LABELS[rule.kind];
+	const caseSuffix = rule.caseSensitive ? ' · case-sensitive' : '';
+	const body =
+		rule.kind === 'block'
+			? `${rule.pattern} → ${rule.endPattern ?? ''}`
+			: rule.pattern;
+	const validation = validateProtectionRule(rule);
+	const warning = validation.valid ? '' : ` · invalid: ${validation.error ?? ''}`;
+	return `${kindLabel} · ${body}${caseSuffix}${warning}`;
 }
 
 export interface QuotifySettingsHost {
@@ -59,45 +112,83 @@ export class QuotifySettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 
-		new Setting(containerEl).setName('Anki integration').setHeading();
+		new Setting(containerEl).setName('Protection').setHeading();
 
 		new Setting(containerEl)
-			.setName('Anki ID prefix')
-			.setDesc('Prefix used to identify Anki IDs. These lines are protected from quote wrapping.')
-			.addText((text) => {
-				text
-					.setPlaceholder(DEFAULT_SETTINGS.ankiIdPrefix)
-					.setValue(this.host.pluginSettings.ankiIdPrefix || DEFAULT_SETTINGS.ankiIdPrefix)
-					.onChange((value) => {
-						this.host.pluginSettings.ankiIdPrefix = value;
-						this.host.scheduleSaveSettings();
+			.setName('Protect YAML frontmatter')
+			.setDesc('Skip YAML frontmatter starting at line 0 when wrapping lines in quotes.')
+			.addToggle((toggle) => {
+				toggle.setValue(this.host.pluginSettings.protectFrontmatter).onChange((value) => {
+					this.host.pluginSettings.protectFrontmatter = value;
+					this.host.scheduleSaveSettings();
+				});
+			});
+
+		new Setting(containerEl).setName('Protection rules').setHeading();
+
+		new Setting(containerEl)
+			.setName('Custom rules')
+			.setDesc('Define custom lines or asymmetric blocks to skip when wrapping in quotes.')
+			.addButton((button) => {
+				button
+					.setButtonText('Add rule')
+					.setCta()
+					.onClick(() => {
+						new ProtectionRuleModal(this.app, null, (newRule) => {
+							this.host.pluginSettings.rules.push(newRule);
+							this.host.scheduleSaveSettings();
+							this.render();
+						}).open();
 					});
 			});
 
-		new Setting(containerEl)
-			.setName('Anki tags prefix')
-			.setDesc('Prefix used to identify Anki tags. These lines are protected from quote wrapping.')
-			.addText((text) => {
-				text
-					.setPlaceholder(DEFAULT_SETTINGS.ankiTagsPrefix)
-					.setValue(this.host.pluginSettings.ankiTagsPrefix || DEFAULT_SETTINGS.ankiTagsPrefix)
-					.onChange((value) => {
-						this.host.pluginSettings.ankiTagsPrefix = value;
-						this.host.scheduleSaveSettings();
-					});
+		const { rules } = this.host.pluginSettings;
+		if (rules.length === 0) {
+			containerEl.createDiv({
+				cls: 'setting-item-description',
+				text: 'No protection rules configured. Select Add rule to create one.',
 			});
+			return;
+		}
 
-		new Setting(containerEl)
-			.setName('Anki delete marker')
-			.setDesc('Text used to identify Anki deletion lines. These lines are protected from quote wrapping.')
-			.addText((text) => {
-				text
-					.setPlaceholder(DEFAULT_SETTINGS.deleteMarker)
-					.setValue(this.host.pluginSettings.deleteMarker || DEFAULT_SETTINGS.deleteMarker)
-					.onChange((value) => {
-						this.host.pluginSettings.deleteMarker = value;
+		for (let i = 0; i < rules.length; i++) {
+			const rule = rules[i];
+			if (!rule) {
+				continue;
+			}
+			const displayName = rule.name.trim() || rule.pattern.trim() || 'Untitled rule';
+			new Setting(containerEl)
+				.setName(displayName)
+				.setDesc(formatRuleSummary(rule))
+				.addToggle((toggle) => {
+					toggle.setValue(rule.enabled).onChange((value) => {
+						rule.enabled = value;
 						this.host.scheduleSaveSettings();
 					});
-			});
+				})
+				.addButton((button) => {
+					setIcon(button.buttonEl, 'pencil');
+					button.onClick(() => {
+						new ProtectionRuleModal(this.app, rule, (updated) => {
+							this.host.pluginSettings.rules[i] = updated;
+							this.host.scheduleSaveSettings();
+							this.render();
+						}).open();
+					});
+					button.buttonEl.setAttr('aria-label', 'Edit rule');
+					button.buttonEl.setAttr('title', 'Edit rule');
+				})
+				.addButton((button) => {
+					setIcon(button.buttonEl, 'trash');
+					button.onClick(() => {
+						this.host.pluginSettings.rules.splice(i, 1);
+						this.host.scheduleSaveSettings();
+						this.render();
+					});
+					button.buttonEl.addClass('mod-warning');
+					button.buttonEl.setAttr('aria-label', 'Delete rule');
+					button.buttonEl.setAttr('title', 'Delete rule');
+				});
+		}
 	}
 }

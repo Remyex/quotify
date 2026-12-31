@@ -15,7 +15,8 @@ src/
   main.ts              # Thin lifecycle, debounced/serialized settings persistence
   types.ts             # Settings interface, defaults, editor types, command specs
   settings.ts          # Settings sanitization and QuotifySettingTab UI
-  protection.ts        # Pure metadata-protection rules (no obsidian imports)
+  ui/ruleModal.ts      # Modal for adding/editing protection rules with validation
+  protection.ts        # Pure protection rule engine and validation (no obsidian imports)
   quoteTransforms.ts   # Pure line/selection transform helpers (no obsidian imports)
   editorActions.ts     # Thin Obsidian Editor bridge calling pure transforms
   commands/index.ts    # Command registration using editorCallback

@@ -1,112 +1,281 @@
-import { DEFAULT_SETTINGS, QuotifySettings } from './types';
+import { ProtectionRule, ProtectionRuleKind, QuotifySettings } from './types';
 
-export const MD5_START_PREFIX = '<!--START Md5:';
-export const MD5_END_PREFIX = '<!--END Md5:';
-export const MD5_BLOCK_CLOSE = '-->';
-export const MAX_MD5_LOOKBACK = 150;
-
-const SOURCE_LINK_COMMENT_RE = /^%%\s*\[.*?]\(.*?\)\s*%%$/i;
-
-function normalizeMarker(value: string, fallback: string): string {
-	const trimmed = value.trim();
-	return (trimmed.length > 0 ? trimmed : fallback).toLowerCase();
+export interface DocumentLineReader {
+	lineCount: number;
+	getLine(line: number): string;
 }
 
-export interface NormalizedMarkers {
-	ankiIdPrefix: string;
-	ankiTagsPrefix: string;
-	deleteMarker: string;
+export interface RuleValidationResult {
+	valid: boolean;
+	error?: string;
 }
 
-export function normalizeMarkers(settings: QuotifySettings): NormalizedMarkers {
-	return {
-		ankiIdPrefix: normalizeMarker(settings.ankiIdPrefix, DEFAULT_SETTINGS.ankiIdPrefix),
-		ankiTagsPrefix: normalizeMarker(settings.ankiTagsPrefix, DEFAULT_SETTINGS.ankiTagsPrefix),
-		deleteMarker: normalizeMarker(settings.deleteMarker, DEFAULT_SETTINGS.deleteMarker),
-	};
+export const SYMMETRIC_BLOCK_ERROR =
+	'Start and end markers must be different. Symmetric block rules are not supported.';
+
+export function isRuleKind(value: unknown): value is ProtectionRuleKind {
+	return value === 'prefix' || value === 'exact' || value === 'regex' || value === 'block';
+}
+
+function normalizeForCompare(value: string, caseSensitive: boolean): string {
+	return caseSensitive ? value : value.toLowerCase();
+}
+
+function startsWithMarker(text: string, marker: string, caseSensitive: boolean): boolean {
+	if (marker.length === 0) {
+		return false;
+	}
+	return normalizeForCompare(text, caseSensitive).startsWith(
+		normalizeForCompare(marker, caseSensitive),
+	);
+}
+
+function includesMarker(text: string, marker: string, caseSensitive: boolean): boolean {
+	if (marker.length === 0) {
+		return false;
+	}
+	return normalizeForCompare(text, caseSensitive).includes(
+		normalizeForCompare(marker, caseSensitive),
+	);
+}
+
+export function isSymmetricBlockMarkers(
+	startPattern: string,
+	endPattern: string,
+	caseSensitive: boolean,
+): boolean {
+	const trimmedStart = startPattern.trim();
+	const trimmedEnd = endPattern.trim();
+	if (trimmedStart.length === 0 || trimmedEnd.length === 0) {
+		return false;
+	}
+	return (
+		normalizeForCompare(trimmedStart, caseSensitive) ===
+		normalizeForCompare(trimmedEnd, caseSensitive)
+	);
+}
+
+export function compileRuleRegex(pattern: string, caseSensitive: boolean): RegExp | null {
+	try {
+		return new RegExp(pattern, caseSensitive ? '' : 'i');
+	} catch {
+		return null;
+	}
 }
 
 /**
- * Checks whether the line immediately following `linesBefore` sits inside
- * an unclosed `<!--START Md5:` block opened earlier in the document.
- * Expects `linesBefore` ordered top-to-bottom up to the line before target.
+ * Validates a protection rule for both UI feedback and engine safety.
  */
-export function isInsideOpenMd5Block(linesBefore: readonly string[]): boolean {
-	for (let i = linesBefore.length - 1; i >= 0; i--) {
-		const trimmed = (linesBefore[i] ?? '').trim();
-		if (trimmed.startsWith(MD5_START_PREFIX)) {
-			for (let j = i; j < linesBefore.length; j++) {
-				if ((linesBefore[j] ?? '').includes(MD5_BLOCK_CLOSE)) {
+export function validateProtectionRule(rule: Pick<ProtectionRule, 'kind' | 'pattern' | 'endPattern' | 'caseSensitive'>): RuleValidationResult {
+	const trimmedPattern = rule.pattern.trim();
+	if (trimmedPattern.length === 0) {
+		return { valid: false, error: 'Pattern cannot be empty.' };
+	}
+
+	if (rule.kind === 'block') {
+		const trimmedEnd = (rule.endPattern ?? '').trim();
+		if (trimmedEnd.length === 0) {
+			return { valid: false, error: 'End marker cannot be empty for block rules.' };
+		}
+		if (isSymmetricBlockMarkers(trimmedPattern, trimmedEnd, rule.caseSensitive)) {
+			return { valid: false, error: SYMMETRIC_BLOCK_ERROR };
+		}
+		return { valid: true };
+	}
+
+	if (rule.kind === 'regex') {
+		try {
+			new RegExp(rule.pattern, rule.caseSensitive ? '' : 'i');
+		} catch (err) {
+			const detail = err instanceof Error ? err.message : 'Invalid regular expression.';
+			return { valid: false, error: `Invalid regular expression: ${detail}` };
+		}
+	}
+
+	return { valid: true };
+}
+
+/**
+ * Finds the closing line index (inclusive) of a YAML frontmatter block starting at line 0.
+ * Returns -1 when line 0 is not `---` or when the frontmatter block is not closed.
+ */
+export function findFrontmatterEndLine(reader: DocumentLineReader): number {
+	if (reader.lineCount < 2) {
+		return -1;
+	}
+	if ((reader.getLine(0) ?? '').trim() !== '---') {
+		return -1;
+	}
+	for (let i = 1; i < reader.lineCount; i++) {
+		const trimmed = (reader.getLine(i) ?? '').trim();
+		if (trimmed === '---' || trimmed === '...') {
+			return i;
+		}
+	}
+	return -1;
+}
+
+function isInsideOpenAsymmetricBlock(
+	reader: DocumentLineReader,
+	startLine: number,
+	startMarker: string,
+	endMarker: string,
+	caseSensitive: boolean,
+): boolean {
+	for (let i = startLine - 1; i >= 0; i--) {
+		const line = reader.getLine(i) ?? '';
+		const trimmed = line.trim();
+		if (startsWithMarker(trimmed, startMarker, caseSensitive)) {
+			for (let j = i; j < startLine; j++) {
+				const haystack =
+					j === i ? trimmed.slice(startMarker.length) : (reader.getLine(j) ?? '');
+				if (includesMarker(haystack, endMarker, caseSensitive)) {
 					return false;
 				}
 			}
 			return true;
 		}
-		if (trimmed.startsWith(MD5_END_PREFIX)) {
+		if (includesMarker(line, endMarker, caseSensitive)) {
 			return false;
 		}
 	}
 	return false;
 }
 
-/**
- * Returns true if a single standalone line (outside of multi-line MD5 block state)
- * matches a protected metadata pattern.
- */
-export function isStandaloneProtectedLine(line: string, markers: NormalizedMarkers): boolean {
-	const trimmed = line.trim();
+function applyAsymmetricBlockRule(
+	reader: DocumentLineReader,
+	startLine: number,
+	lineCount: number,
+	rule: ProtectionRule,
+	mask: boolean[],
+): void {
+	const startMarker = rule.pattern.trim();
+	const endMarker = (rule.endPattern ?? '').trim();
+	if (
+		startMarker.length === 0 ||
+		endMarker.length === 0 ||
+		isSymmetricBlockMarkers(startMarker, endMarker, rule.caseSensitive)
+	) {
+		return;
+	}
 
-	if (trimmed.startsWith(MD5_START_PREFIX) || trimmed.startsWith(MD5_END_PREFIX)) {
-		return true;
-	}
-	if (trimmed === MD5_BLOCK_CLOSE) {
-		return true;
-	}
-	if (SOURCE_LINK_COMMENT_RE.test(trimmed)) {
-		return true;
-	}
-
-	const lowerTrimmed = trimmed.toLowerCase();
-	return (
-		lowerTrimmed.startsWith(markers.ankiTagsPrefix) ||
-		lowerTrimmed.startsWith(markers.ankiIdPrefix) ||
-		lowerTrimmed.startsWith(markers.deleteMarker)
+	let inBlock = isInsideOpenAsymmetricBlock(
+		reader,
+		startLine,
+		startMarker,
+		endMarker,
+		rule.caseSensitive,
 	);
-}
 
-/**
- * Computes a per-line protection mask for a contiguous slice of lines,
- * tracking multi-line `<!--START Md5:` ... `-->` blocks as well as standalone markers.
- */
-export function computeProtectedMask(
-	lines: readonly string[],
-	settings: QuotifySettings,
-	startedInMd5Block = false,
-): boolean[] {
-	const markers = normalizeMarkers(settings);
-	const mask: boolean[] = Array.from({ length: lines.length }, () => false);
-	let inMetaBlock = startedInMd5Block;
-
-	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i] ?? '';
+	for (let offset = 0; offset < lineCount; offset++) {
+		const line = reader.getLine(startLine + offset) ?? '';
 		const trimmed = line.trim();
 
-		if (trimmed.startsWith(MD5_START_PREFIX)) {
-			inMetaBlock = !trimmed.includes(MD5_BLOCK_CLOSE);
-			mask[i] = true;
-			continue;
-		}
-
-		if (inMetaBlock) {
-			mask[i] = true;
-			if (trimmed.includes(MD5_BLOCK_CLOSE)) {
-				inMetaBlock = false;
+		if (!inBlock) {
+			if (startsWithMarker(trimmed, startMarker, rule.caseSensitive)) {
+				mask[offset] = true;
+				const afterStart = trimmed.slice(startMarker.length);
+				inBlock = !includesMarker(afterStart, endMarker, rule.caseSensitive);
 			}
 			continue;
 		}
 
-		if (isStandaloneProtectedLine(line, markers)) {
-			mask[i] = true;
+		mask[offset] = true;
+		if (includesMarker(line, endMarker, rule.caseSensitive)) {
+			inBlock = false;
+		}
+	}
+}
+
+function applySingleLineRule(
+	reader: DocumentLineReader,
+	startLine: number,
+	lineCount: number,
+	rule: ProtectionRule,
+	mask: boolean[],
+): void {
+	const trimmedPattern = rule.pattern.trim();
+	if (trimmedPattern.length === 0) {
+		return;
+	}
+
+	if (rule.kind === 'prefix') {
+		for (let offset = 0; offset < lineCount; offset++) {
+			if (mask[offset]) {
+				continue;
+			}
+			const trimmed = (reader.getLine(startLine + offset) ?? '').trim();
+			if (startsWithMarker(trimmed, trimmedPattern, rule.caseSensitive)) {
+				mask[offset] = true;
+			}
+		}
+		return;
+	}
+
+	if (rule.kind === 'exact') {
+		const expected = normalizeForCompare(trimmedPattern, rule.caseSensitive);
+		for (let offset = 0; offset < lineCount; offset++) {
+			if (mask[offset]) {
+				continue;
+			}
+			const trimmed = (reader.getLine(startLine + offset) ?? '').trim();
+			if (normalizeForCompare(trimmed, rule.caseSensitive) === expected) {
+				mask[offset] = true;
+			}
+		}
+		return;
+	}
+
+	if (rule.kind === 'regex') {
+		const regex = compileRuleRegex(rule.pattern, rule.caseSensitive);
+		if (!regex) {
+			return;
+		}
+		for (let offset = 0; offset < lineCount; offset++) {
+			if (mask[offset]) {
+				continue;
+			}
+			const trimmed = (reader.getLine(startLine + offset) ?? '').trim();
+			if (regex.test(trimmed)) {
+				mask[offset] = true;
+			}
+		}
+	}
+}
+
+/**
+ * Computes a per-line protection mask for lines `[startLine, startLine + count - 1]`
+ * against the configured `protectFrontmatter` flag and enabled protection rules.
+ */
+export function computeProtectedMaskForRange(
+	reader: DocumentLineReader,
+	startLine: number,
+	count: number,
+	settings: QuotifySettings,
+): boolean[] {
+	const mask: boolean[] = Array.from({ length: count }, () => false);
+	if (count <= 0) {
+		return mask;
+	}
+
+	if (settings.protectFrontmatter) {
+		const frontmatterEnd = findFrontmatterEndLine(reader);
+		if (frontmatterEnd >= startLine) {
+			const limit = Math.min(count - 1, frontmatterEnd - startLine);
+			for (let offset = 0; offset <= limit; offset++) {
+				mask[offset] = true;
+			}
+		}
+	}
+
+	for (const rule of settings.rules) {
+		if (!rule.enabled) {
+			continue;
+		}
+		if (rule.kind === 'block') {
+			applyAsymmetricBlockRule(reader, startLine, count, rule, mask);
+		} else {
+			applySingleLineRule(reader, startLine, count, rule, mask);
 		}
 	}
 

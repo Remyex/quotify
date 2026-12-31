@@ -1,13 +1,37 @@
+export type ProtectionRuleKind = 'prefix' | 'exact' | 'regex' | 'block';
+
+export const PROTECTION_RULE_KINDS: readonly ProtectionRuleKind[] = [
+	'prefix',
+	'exact',
+	'regex',
+	'block',
+];
+
+export const RULE_KIND_LABELS: Readonly<Record<ProtectionRuleKind, string>> = {
+	prefix: 'Prefix',
+	exact: 'Exact line',
+	regex: 'Regular expression',
+	block: 'Block (start and end)',
+};
+
+export interface ProtectionRule {
+	id: string;
+	name: string;
+	enabled: boolean;
+	kind: ProtectionRuleKind;
+	pattern: string;
+	endPattern?: string;
+	caseSensitive: boolean;
+}
+
 export interface QuotifySettings {
-	ankiIdPrefix: string;
-	ankiTagsPrefix: string;
-	deleteMarker: string;
+	protectFrontmatter: boolean;
+	rules: ProtectionRule[];
 }
 
 export const DEFAULT_SETTINGS: Readonly<QuotifySettings> = {
-	ankiIdPrefix: '<!--ID:',
-	ankiTagsPrefix: '<!--Tags:',
-	deleteMarker: 'DELETE',
+	protectFrontmatter: false,
+	rules: [],
 };
 
 export interface EditorPos {
