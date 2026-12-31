@@ -35,11 +35,10 @@ export default defineConfig(
 				'warn',
 				{
 					enforceCamelCaseLower: true,
-					brands: ['Quotify', 'Anki'],
-					ignoreWords: ['IDs'],
+					ignoreWords: ['Quotify', 'Anki', 'IDs'],
 				},
 			],
-			// Keep display() because minAppVersion is 1.1.0 (below 1.13.0).
+			// Keep display() because minAppVersion is 0.15.0 (below 1.13.0).
 			'obsidianmd/settings-tab/prefer-setting-definitions': 'off',
 		},
 	},

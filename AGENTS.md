@@ -34,6 +34,6 @@ src/
 - Follow `.editorconfig`: UTF-8, LF, tabs (`tab_width = 4`), single quotes, trailing newline.
 - Target `ES2021`: do not use `Object.hasOwn()` (use `Object.prototype.hasOwnProperty.call`).
 - Keep `src/protection.ts` and `src/quoteTransforms.ts` free of `obsidian` imports so they remain directly testable in Node.
-- Keep `minAppVersion` accurate (`1.1.0`) and never rename command IDs or plugin `id` after public release.
+- Keep `minAppVersion` accurate (`0.15.0`) and never rename command IDs or plugin `id` after public release.
 - Never commit `node_modules/`, `main.js`, `*.map`, or `data.json`.
 - UI copy uses sentence case; brand names are configured explicitly in `eslint.config.mts`.
