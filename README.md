@@ -41,7 +41,7 @@ Go to **Settings → Quotify** to configure protection:
 
 ### Manual installation
 
-1. Download `main.js` and `manifest.json` from the latest GitHub release.
+1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub release.
 2. Copy them to `<Vault>/.obsidian/plugins/quotify/`.
 3. Reload Obsidian and enable **Quotify** in **Settings → Community plugins**.
 

@@ -1,0 +1,72 @@
+.quotify-rule-modal {
+	width: min(560px, 92vw);
+	max-width: 560px;
+}
+
+.quotify-rule-modal .modal-content {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.quotify-rule-modal .quotify-field-stacked {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+}
+
+.quotify-rule-modal .quotify-field-stacked .setting-item-info {
+	padding-right: 0;
+}
+
+.quotify-rule-modal .quotify-field-stacked .setting-item-control {
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-start;
+	gap: 6px;
+	width: 100%;
+	padding-top: 0;
+}
+
+.quotify-rule-modal .quotify-field-stacked input[type='text'] {
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.quotify-rule-modal input.quotify-input-mono {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+}
+
+.quotify-rule-modal .quotify-test-status {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.quotify-rule-modal .quotify-test-status.is-match {
+	color: var(--text-success);
+}
+
+.quotify-rule-modal .quotify-test-status.is-miss {
+	color: var(--text-muted);
+}
+
+.quotify-rule-modal .quotify-rule-error {
+	margin-top: 6px;
+	padding: 8px 12px;
+	border-radius: var(--radius-s);
+	border: 1px solid var(--background-modifier-error);
+	background-color: var(--background-modifier-error-hover);
+	color: var(--text-error);
+	font-size: var(--font-ui-small);
+}
+
+.quotify-rule-modal .quotify-rule-footer {
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px solid var(--background-modifier-border);
+}

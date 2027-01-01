@@ -5,7 +5,7 @@
 - Target: Obsidian Community Plugin (TypeScript → bundled CommonJS `main.js`).
 - Plugin ID: `quotify` (`manifest.json`).
 - Entry point: `src/main.ts` (thin lifecycle only).
-- Required release artifacts: `main.js`, `manifest.json` (no `styles.css`).
+- Required release artifacts: `main.js`, `manifest.json`, `styles.css`.
 - Mobile compatibility: `isDesktopOnly: false` (no Node or Electron runtime APIs).
 
 ## Structure
