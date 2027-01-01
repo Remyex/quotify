@@ -37,6 +37,8 @@
 .quotify-rule-modal textarea.quotify-input-mono {
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-small);
+	font-variant-ligatures: none;
+	font-feature-settings: 'liga' 0, 'calt' 0;
 	line-height: 1.45;
 	min-height: 52px;
 	resize: vertical;
@@ -60,6 +62,4 @@
 	align-items: center;
 	gap: 8px;
 	margin-top: 12px;
-	padding-top: 12px;
-	border-top: 1px solid var(--background-modifier-border);
 }
