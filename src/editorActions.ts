@@ -1,8 +1,10 @@
 import { Editor, Notice } from 'obsidian';
 import { computeProtectedMaskForRange, DocumentLineReader } from './protection';
 import {
+	applyLineShiftsToSelection,
+	BlockTransformResult,
 	orderSelection,
-	shiftSelection,
+	resolveTargetLineRange,
 	transformAbsoluteIndent,
 	transformIntegrateLine,
 	transformIntegrateSelection,
@@ -35,6 +37,41 @@ function getOrderedEditorSelection(editor: Editor) {
 	return orderSelection(editor.getCursor('anchor'), editor.getCursor('head'));
 }
 
+function readRangeLines(reader: DocumentLineReader, startLine: number, endLine: number): string[] {
+	const lines: string[] = [];
+	for (let i = startLine; i <= endLine; i++) {
+		lines.push(reader.getLine(i));
+	}
+	return lines;
+}
+
+function applyBlockTransform(
+	editor: Editor,
+	reader: DocumentLineReader,
+	start: EditorPos,
+	end: EditorPos,
+	isReversed: boolean,
+	startLine: number,
+	endLine: number,
+	originalLines: readonly string[],
+	result: BlockTransformResult,
+): void {
+	const hasChanges = result.newLines.some((line, idx) => line !== originalLines[idx]);
+	if (!hasChanges) {
+		return;
+	}
+
+	const lastLineLength = reader.getLine(endLine).length;
+	editor.replaceRange(
+		result.newLines.join('\n'),
+		{ line: startLine, ch: 0 },
+		{ line: endLine, ch: lastLineLength },
+	);
+
+	const shifted = applyLineShiftsToSelection(start, end, startLine, result.shifts);
+	restoreSelection(editor, shifted.start, shifted.end, isReversed);
+}
+
 export function integrateEditor(editor: Editor, settings: QuotifySettings): void {
 	const reader = createEditorReader(editor);
 
@@ -48,6 +85,9 @@ export function integrateEditor(editor: Editor, settings: QuotifySettings): void
 			new Notice('This line is protected and cannot be wrapped.');
 			return;
 		}
+		if (result.newLine === lineText) {
+			return;
+		}
 
 		editor.setLine(pos.line, result.newLine);
 		editor.setCursor({ line: pos.line, ch: result.newCursorCh });
@@ -55,13 +95,16 @@ export function integrateEditor(editor: Editor, settings: QuotifySettings): void
 	}
 
 	const { start, end, isReversed } = getOrderedEditorSelection(editor);
-	const lines = editor.getSelection().split('\n');
-	const protectedMask = computeProtectedMaskForRange(reader, start.line, lines.length, settings);
-	const result = transformIntegrateSelection(lines, start.ch, protectedMask);
+	const { startLine, endLine } = resolveTargetLineRange(
+		start,
+		end,
+		(line) => reader.getLine(line).length,
+	);
+	const lines = readRangeLines(reader, startLine, endLine);
+	const protectedMask = computeProtectedMaskForRange(reader, startLine, lines.length, settings);
+	const result = transformIntegrateSelection(lines, protectedMask);
 
-	editor.replaceSelection(result.newLines.join('\n'));
-	const shifted = shiftSelection(start, end, result.firstLineShift, result.lastLineShift);
-	restoreSelection(editor, shifted.start, shifted.end, isReversed);
+	applyBlockTransform(editor, reader, start, end, isReversed, startLine, endLine, lines, result);
 }
 
 export function unintegrateEditor(editor: Editor, settings: QuotifySettings): void {
@@ -78,6 +121,9 @@ export function unintegrateEditor(editor: Editor, settings: QuotifySettings): vo
 			new Notice('This line is protected and cannot be unwrapped.');
 			return;
 		}
+		if (result.newLine === lineText) {
+			return;
+		}
 
 		editor.setLine(pos.line, result.newLine);
 		editor.setCursor({ line: pos.line, ch: result.newCursorCh });
@@ -85,15 +131,18 @@ export function unintegrateEditor(editor: Editor, settings: QuotifySettings): vo
 	}
 
 	const { start, end, isReversed } = getOrderedEditorSelection(editor);
-	const lines = editor.getSelection().split('\n');
+	const { startLine, endLine } = resolveTargetLineRange(
+		start,
+		end,
+		(line) => reader.getLine(line).length,
+	);
+	const lines = readRangeLines(reader, startLine, endLine);
 	const protectedMask = settings.protectOnUnintegrate
-		? computeProtectedMaskForRange(reader, start.line, lines.length, settings)
+		? computeProtectedMaskForRange(reader, startLine, lines.length, settings)
 		: undefined;
-	const result = transformUnintegrateSelection(lines, start.ch, protectedMask);
+	const result = transformUnintegrateSelection(lines, protectedMask);
 
-	editor.replaceSelection(result.newLines.join('\n'));
-	const shifted = shiftSelection(start, end, result.firstLineShift, result.lastLineShift);
-	restoreSelection(editor, shifted.start, shifted.end, isReversed);
+	applyBlockTransform(editor, reader, start, end, isReversed, startLine, endLine, lines, result);
 }
 
 export function absoluteIndentEditor(
@@ -103,12 +152,14 @@ export function absoluteIndentEditor(
 ): void {
 	const reader = createEditorReader(editor);
 	const { start, end, isReversed } = getOrderedEditorSelection(editor);
-	const startLine = start.line;
-	const endLine = end.line > startLine && end.ch === 0 ? end.line - 1 : end.line;
-	const count = endLine - startLine + 1;
-
+	const { startLine, endLine } = resolveTargetLineRange(
+		start,
+		end,
+		(line) => reader.getLine(line).length,
+	);
+	const lines = readRangeLines(reader, startLine, endLine);
 	const protectedMask = settings.protectOnIndent
-		? computeProtectedMaskForRange(reader, startLine, count, settings)
+		? computeProtectedMaskForRange(reader, startLine, lines.length, settings)
 		: undefined;
 
 	if (!editor.somethingSelected() && protectedMask?.[0]) {
@@ -120,24 +171,6 @@ export function absoluteIndentEditor(
 		return;
 	}
 
-	const lines: string[] = [];
-	for (let i = startLine; i <= endLine; i++) {
-		lines.push(reader.getLine(i));
-	}
-
-	const { newLines, shifts } = transformAbsoluteIndent(lines, indent, protectedMask);
-	const startShift = shifts[0] ?? 0;
-	const endLineIdx = end.line - startLine;
-	const endShift = endLineIdx >= 0 && endLineIdx < shifts.length ? (shifts[endLineIdx] ?? 0) : 0;
-
-	const lastLineLength = reader.getLine(endLine).length;
-	editor.replaceRange(
-		newLines.join('\n'),
-		{ line: startLine, ch: 0 },
-		{ line: endLine, ch: lastLineLength },
-	);
-
-	const newStart = { line: start.line, ch: Math.max(0, start.ch + startShift) };
-	const newEnd = { line: end.line, ch: Math.max(0, end.ch + endShift) };
-	restoreSelection(editor, newStart, newEnd, isReversed);
+	const result = transformAbsoluteIndent(lines, indent, protectedMask);
+	applyBlockTransform(editor, reader, start, end, isReversed, startLine, endLine, lines, result);
 }

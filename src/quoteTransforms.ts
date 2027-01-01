@@ -6,13 +6,7 @@ export interface LineTransformResult {
 	blocked?: boolean;
 }
 
-export interface SelectionTransformResult {
-	newLines: string[];
-	firstLineShift: number;
-	lastLineShift: number;
-}
-
-export interface IndentTransformResult {
+export interface BlockTransformResult {
 	newLines: string[];
 	shifts: number[];
 }
@@ -29,23 +23,53 @@ export function orderSelection(anchor: EditorPos, head: EditorPos): OrderedSelec
 }
 
 /**
- * Applies character shifts to ordered selection endpoints while clamping to column 0.
+ * Resolves the inclusive full-line range covered by an ordered selection.
+ * Excludes the last line when selection ends at column 0 and the first line
+ * when selection starts after the last character of a non-empty line.
  */
-export function shiftSelection(
+export function resolveTargetLineRange(
 	start: EditorPos,
 	end: EditorPos,
-	firstLineShift: number,
-	lastLineShift: number,
+	getLineLength: (line: number) => number,
+): { startLine: number; endLine: number } {
+	let startLine = start.line;
+	let endLine = end.line;
+
+	if (endLine > startLine && end.ch === 0) {
+		endLine--;
+	}
+	if (endLine > startLine) {
+		const startLineLength = getLineLength(startLine);
+		if (startLineLength > 0 && start.ch === startLineLength) {
+			startLine++;
+		}
+	}
+
+	return { startLine, endLine };
+}
+
+/**
+ * Applies per-line character shifts back onto ordered selection endpoints,
+ * leaving excluded boundary lines unchanged and clamping to column 0.
+ */
+export function applyLineShiftsToSelection(
+	start: EditorPos,
+	end: EditorPos,
+	startLine: number,
+	shifts: readonly number[],
 ): { start: EditorPos; end: EditorPos } {
-	const isSingleLine = start.line === end.line;
+	const startIdx = start.line - startLine;
+	const endIdx = end.line - startLine;
+	const startShift = startIdx >= 0 && startIdx < shifts.length ? (shifts[startIdx] ?? 0) : 0;
+	const endShift = endIdx >= 0 && endIdx < shifts.length ? (shifts[endIdx] ?? 0) : 0;
 	return {
 		start: {
 			line: start.line,
-			ch: Math.max(0, start.ch + firstLineShift),
+			ch: Math.max(0, start.ch + startShift),
 		},
 		end: {
 			line: end.line,
-			ch: Math.max(0, end.ch + (isSingleLine ? firstLineShift : lastLineShift)),
+			ch: Math.max(0, end.ch + endShift),
 		},
 	};
 }
@@ -71,16 +95,16 @@ export function transformIntegrateLine(
 }
 
 /**
- * Wraps non-protected lines of a selection in `> `.
+ * Wraps all non-protected full lines in `> `.
  * Blank lines strictly between two nearby non-protected content lines also receive `> `
  * so blockquotes and callouts do not split.
  */
 export function transformIntegrateSelection(
 	lines: readonly string[],
-	selectionStartCh: number,
 	protectedMask: readonly boolean[],
-): SelectionTransformResult {
+): BlockTransformResult {
 	const newLines = lines.slice();
+	const shifts: number[] = Array.from({ length: lines.length }, () => 0);
 
 	let firstEligible = -1;
 	let lastEligible = -1;
@@ -93,24 +117,17 @@ export function transformIntegrateSelection(
 		}
 	}
 
-	let firstLineShift = 0;
-	let lastLineShift = 0;
-
 	for (let i = 0; i < lines.length; i++) {
 		if (protectedMask[i]) {
 			continue;
 		}
 
 		const line = lines[i] ?? '';
-		const skipFirstLine = i === 0 && selectionStartCh > 0;
 		const hasContent = line.trim() !== '';
-		let addedShift = 0;
 
 		if (hasContent) {
-			if (!skipFirstLine) {
-				newLines[i] = '> ' + line;
-				addedShift = 2;
-			}
+			newLines[i] = '> ' + line;
+			shifts[i] = 2;
 		} else if (i > firstEligible && i < lastEligible) {
 			let prev = i - 1;
 			while (prev >= 0 && protectedMask[prev]) {
@@ -126,22 +143,13 @@ export function transformIntegrateSelection(
 				const nextHasContent = (lines[next] ?? '').trim() !== '';
 				if (prevHasContent && nextHasContent) {
 					newLines[i] = '> ' + line;
-					addedShift = 2;
+					shifts[i] = 2;
 				}
-			}
-		}
-
-		if (addedShift !== 0) {
-			if (i === 0) {
-				firstLineShift = addedShift;
-			}
-			if (i === lines.length - 1) {
-				lastLineShift = addedShift;
 			}
 		}
 	}
 
-	return { newLines, firstLineShift, lastLineShift };
+	return { newLines, shifts };
 }
 
 /**
@@ -177,37 +185,27 @@ export function transformUnintegrateLine(
 }
 
 /**
- * Removes one blockquote layer from each non-protected line in a selection.
+ * Removes one blockquote layer from each non-protected full line.
  */
 export function transformUnintegrateSelection(
 	lines: readonly string[],
-	selectionStartCh: number,
 	protectedMask?: readonly boolean[],
-): SelectionTransformResult {
+): BlockTransformResult {
 	const newLines = lines.slice();
-	let firstLineShift = 0;
-	let lastLineShift = 0;
+	const shifts: number[] = Array.from({ length: lines.length }, () => 0);
 
 	for (let i = 0; i < lines.length; i++) {
 		if (protectedMask?.[i]) {
 			continue;
 		}
-		if (i === 0 && selectionStartCh > 0) {
-			continue;
-		}
 		const result = stripOneQuoteLayer(lines[i] ?? '');
 		if (result.shift !== 0) {
 			newLines[i] = result.line;
-			if (i === 0) {
-				firstLineShift = result.shift;
-			}
-			if (i === lines.length - 1) {
-				lastLineShift = result.shift;
-			}
+			shifts[i] = result.shift;
 		}
 	}
 
-	return { newLines, firstLineShift, lastLineShift };
+	return { newLines, shifts };
 }
 
 /**
@@ -218,7 +216,7 @@ export function transformAbsoluteIndent(
 	lines: readonly string[],
 	indent: boolean,
 	protectedMask?: readonly boolean[],
-): IndentTransformResult {
+): BlockTransformResult {
 	const newLines: string[] = [];
 	const shifts: number[] = [];
 
