@@ -162,7 +162,7 @@ export class QuotifySettingTab extends PluginSettingTab {
 			});
 
 		new Setting(containerEl)
-			.setName('Apply protection to un-integrate')
+			.setName('Apply protection when removing layers')
 			.setDesc('Skip protected lines when removing quote or callout layers.')
 			.addToggle((toggle) => {
 				toggle.setValue(this.host.pluginSettings.protectOnUnintegrate).onChange((value) => {

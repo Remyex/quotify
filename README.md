@@ -4,8 +4,8 @@
 
 ## Features
 
-- **Smart quote wrapping (integrate):** Adds one blockquote layer (`> `) to the current line or multi-line selection. Blank lines strictly between non-protected content lines are also wrapped so quotes and callouts do not split apart.
-- **Layer-by-layer unwrapping (un-integrate):** Strips exactly one leading `> ` or `>` layer from the current line or selection.
+- **Smart quote wrapping:** Adds one blockquote layer (`> `) to the current line or multi-line selection. Blank lines strictly between non-protected content lines are also wrapped so quotes and callouts do not split apart.
+- **Layer-by-layer unwrapping:** Strips exactly one leading `> ` or `>` layer from the current line or selection.
 - **Absolute block indentation:** Shifts entire blocks—including leading `>` markers—right by a tab or left by a tab (or up to 4 spaces) at column 0. This keeps nested callouts and block math aligned properly instead of indenting only the text after `>`.
 - **Configurable protection rules (none enabled by default):**
   - Optional toggle to protect **YAML frontmatter** (`---` at line 0 through its closing `---` or `...`).
@@ -19,8 +19,8 @@
 
 All commands work inside Markdown editors (including Canvas note cards) and are best bound to hotkeys in **Settings → Hotkeys**:
 
-- **Add quote/callout layer (integrate)** (`quotify:integrate`) — Wraps the current line or selection in one `> ` layer while respecting enabled protection rules.
-- **Remove quote/callout layer (un-integrate)** (`quotify:unintegrate`) — Removes one leading `> ` or `>` layer from the current line or selection.
+- **Add quote/callout layer** (`quotify:integrate`) — Wraps the current line or selection in one `> ` layer while respecting enabled protection rules.
+- **Remove quote/callout layer** (`quotify:unintegrate`) — Removes one leading `> ` or `>` layer from the current line or selection.
 - **Indent block (absolute)** (`quotify:indent-block`) — Prepends a tab at column 0 for every line in the selection.
 - **Unindent block (absolute)** (`quotify:unindent-block`) — Removes one leading tab or up to 4 leading spaces from column 0 for every line in the selection.
 
@@ -29,7 +29,7 @@ All commands work inside Markdown editors (including Canvas note cards) and are 
 Go to **Settings → Quotify** to configure protection:
 
 - **Protect YAML frontmatter:** Off by default. When enabled, skips a closed YAML frontmatter block starting at line 0 when protection is applied.
-- **Apply protection to un-integrate:** Off by default. When enabled, skips protected lines when removing quote or callout layers.
+- **Apply protection when removing layers:** Off by default. When enabled, skips protected lines when removing quote or callout layers.
 - **Apply protection to indent and unindent:** Off by default. When enabled, skips protected lines when absolutely indenting or unindenting blocks.
 - **Protection rules:** Empty by default. Select **Add rule** to create custom rules:
   - **Prefix** — matches trimmed lines starting with the pattern.

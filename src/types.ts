@@ -61,12 +61,12 @@ export interface CommandSpec {
 export const COMMAND_SPECS: Readonly<Record<CommandId, CommandSpec>> = {
 	integrate: {
 		id: 'integrate',
-		name: 'Add quote/callout layer (integrate)',
+		name: 'Add quote/callout layer',
 		icon: 'chevrons-right',
 	},
 	unintegrate: {
 		id: 'unintegrate',
-		name: 'Remove quote/callout layer (un-integrate)',
+		name: 'Remove quote/callout layer',
 		icon: 'chevrons-left',
 	},
 	'indent-block': {
