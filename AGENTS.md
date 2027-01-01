@@ -22,6 +22,12 @@ src/
   quoteTransforms.ts   # Pure line/selection transform helpers (no obsidian imports)
   editorActions.ts     # Thin Obsidian Editor bridge calling pure transforms
   commands/index.ts    # Command registration using editorCallback
+tests/
+  helpers.mjs          # In-memory TS loader, mock Editor, and main.js harness
+  protection.test.mjs  # Unit tests for rule validation, frontmatter, and block/line rules
+  quoteTransforms.test.mjs # Unit tests for ranges, anchor indent, blank lines, and transforms
+  rulesTableData.test.mjs  # Unit tests for search, filters, counts, and natural sorting
+  plugin.integration.test.mjs # End-to-end tests against compiled main.js and persistence
 ```
 
 ## Tooling & checks
@@ -30,6 +36,7 @@ src/
 - `npm run dev` — esbuild watch mode.
 - `npm run build` — `tsc -noEmit -skipLibCheck` + minified production `main.js`.
 - `npm run lint` — ESLint (`0 errors, 0 warnings` required).
+- `npm test` — runs the zero-dependency `node:test` suite (`tests/*.test.mjs`, requires built `main.js` for integration tests).
 - `npm run version` — runs `version-bump.mjs` to update `manifest.json` and `versions.json` (LF, tabs, trailing newline).
 
 ## Conventions

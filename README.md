@@ -59,6 +59,7 @@ npm install
 npm run dev     # watch build
 npm run build   # type-check + production bundle
 npm run lint    # ESLint (obsidianmd rules)
+npm test        # zero-dependency node:test suite (unit + compiled main.js)
 ```
 
 ## License
