@@ -27,11 +27,15 @@ export interface ProtectionRule {
 
 export interface QuotifySettings {
 	protectFrontmatter: boolean;
+	protectOnUnintegrate: boolean;
+	protectOnIndent: boolean;
 	rules: ProtectionRule[];
 }
 
 export const DEFAULT_SETTINGS: Readonly<QuotifySettings> = {
 	protectFrontmatter: false,
+	protectOnUnintegrate: false,
+	protectOnIndent: false,
 	rules: [],
 };
 

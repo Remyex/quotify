@@ -54,6 +54,8 @@ function sanitizeRule(raw: unknown): ProtectionRule | null {
 export function sanitizeSettings(raw: unknown): QuotifySettings {
 	const result: QuotifySettings = {
 		protectFrontmatter: false,
+		protectOnUnintegrate: false,
+		protectOnIndent: false,
 		rules: [],
 	};
 
@@ -64,6 +66,12 @@ export function sanitizeSettings(raw: unknown): QuotifySettings {
 	const record = raw as Record<string, unknown>;
 	if (hasOwn(record, 'protectFrontmatter') && typeof record.protectFrontmatter === 'boolean') {
 		result.protectFrontmatter = record.protectFrontmatter;
+	}
+	if (hasOwn(record, 'protectOnUnintegrate') && typeof record.protectOnUnintegrate === 'boolean') {
+		result.protectOnUnintegrate = record.protectOnUnintegrate;
+	}
+	if (hasOwn(record, 'protectOnIndent') && typeof record.protectOnIndent === 'boolean') {
+		result.protectOnIndent = record.protectOnIndent;
 	}
 
 	if (hasOwn(record, 'rules') && Array.isArray(record.rules)) {
@@ -121,10 +129,30 @@ export class QuotifySettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Protect YAML frontmatter')
-			.setDesc('Skip YAML frontmatter starting at line 0 when wrapping lines in quotes.')
+			.setDesc('Skip YAML frontmatter starting at line 0 when protection is applied.')
 			.addToggle((toggle) => {
 				toggle.setValue(this.host.pluginSettings.protectFrontmatter).onChange((value) => {
 					this.host.pluginSettings.protectFrontmatter = value;
+					this.host.scheduleSaveSettings();
+				});
+			});
+
+		new Setting(containerEl)
+			.setName('Apply protection to un-integrate')
+			.setDesc('Skip protected lines when removing quote or callout layers.')
+			.addToggle((toggle) => {
+				toggle.setValue(this.host.pluginSettings.protectOnUnintegrate).onChange((value) => {
+					this.host.pluginSettings.protectOnUnintegrate = value;
+					this.host.scheduleSaveSettings();
+				});
+			});
+
+		new Setting(containerEl)
+			.setName('Apply protection to indent and unindent')
+			.setDesc('Skip protected lines when absolutely indenting or unindenting blocks.')
+			.addToggle((toggle) => {
+				toggle.setValue(this.host.pluginSettings.protectOnIndent).onChange((value) => {
+					this.host.pluginSettings.protectOnIndent = value;
 					this.host.scheduleSaveSettings();
 				});
 			});

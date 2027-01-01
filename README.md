@@ -28,7 +28,9 @@ All commands work inside Markdown editors (including Canvas note cards) and are 
 
 Go to **Settings → Quotify** to configure protection:
 
-- **Protect YAML frontmatter:** Off by default. When enabled, skips a closed YAML frontmatter block starting at line 0 when wrapping lines.
+- **Protect YAML frontmatter:** Off by default. When enabled, skips a closed YAML frontmatter block starting at line 0 when protection is applied.
+- **Apply protection to un-integrate:** Off by default. When enabled, skips protected lines when removing quote or callout layers.
+- **Apply protection to indent and unindent:** Off by default. When enabled, skips protected lines when absolutely indenting or unindenting blocks.
 - **Protection rules:** Empty by default. Select **Add rule** to create custom rules:
   - **Prefix** — matches trimmed lines starting with the pattern.
   - **Exact line** — matches trimmed lines equal to the pattern.

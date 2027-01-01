@@ -160,26 +160,38 @@ export function stripOneQuoteLayer(line: string): { line: string; shift: number 
 /**
  * Removes one blockquote layer from a single line and updates the cursor position.
  */
-export function transformUnintegrateLine(lineText: string, cursorCh: number): LineTransformResult {
+export function transformUnintegrateLine(
+	lineText: string,
+	cursorCh: number,
+	isProtected = false,
+): LineTransformResult {
+	if (isProtected) {
+		return { newLine: lineText, newCursorCh: cursorCh, blocked: true };
+	}
 	const result = stripOneQuoteLayer(lineText);
 	return {
 		newLine: result.line,
 		newCursorCh: Math.max(0, cursorCh + result.shift),
+		blocked: false,
 	};
 }
 
 /**
- * Removes one blockquote layer from each line in a selection.
+ * Removes one blockquote layer from each non-protected line in a selection.
  */
 export function transformUnintegrateSelection(
 	lines: readonly string[],
 	selectionStartCh: number,
+	protectedMask?: readonly boolean[],
 ): SelectionTransformResult {
 	const newLines = lines.slice();
 	let firstLineShift = 0;
 	let lastLineShift = 0;
 
 	for (let i = 0; i < lines.length; i++) {
+		if (protectedMask?.[i]) {
+			continue;
+		}
 		if (i === 0 && selectionStartCh > 0) {
 			continue;
 		}
@@ -200,16 +212,23 @@ export function transformUnintegrateSelection(
 
 /**
  * Indents or unindents lines at column 0, shifting any leading blockquote markers along with text.
+ * Protected lines (when `protectedMask` is provided) are left unchanged with shift 0.
  */
 export function transformAbsoluteIndent(
 	lines: readonly string[],
 	indent: boolean,
+	protectedMask?: readonly boolean[],
 ): IndentTransformResult {
 	const newLines: string[] = [];
 	const shifts: number[] = [];
 
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i] ?? '';
+		if (protectedMask?.[i]) {
+			newLines.push(line);
+			shifts.push(0);
+			continue;
+		}
 		if (indent) {
 			newLines.push('\t' + line);
 			shifts.push(1);

@@ -17,21 +17,21 @@ export function registerCommands(plugin: Plugin & QuotifyPluginContext): void {
 	plugin.addCommand({
 		...COMMAND_SPECS.unintegrate,
 		editorCallback: (editor: Editor): void => {
-			unintegrateEditor(editor);
+			unintegrateEditor(editor, plugin.pluginSettings);
 		},
 	});
 
 	plugin.addCommand({
 		...COMMAND_SPECS['indent-block'],
 		editorCallback: (editor: Editor): void => {
-			absoluteIndentEditor(editor, true);
+			absoluteIndentEditor(editor, true, plugin.pluginSettings);
 		},
 	});
 
 	plugin.addCommand({
 		...COMMAND_SPECS['unindent-block'],
 		editorCallback: (editor: Editor): void => {
-			absoluteIndentEditor(editor, false);
+			absoluteIndentEditor(editor, false, plugin.pluginSettings);
 		},
 	});
 }

@@ -62,6 +62,8 @@ export default class QuotifyPlugin extends Plugin implements QuotifySettingsHost
 					this.hasPendingSave = false;
 					const snapshot: QuotifySettings = {
 						protectFrontmatter: this.pluginSettings.protectFrontmatter,
+						protectOnUnintegrate: this.pluginSettings.protectOnUnintegrate,
+						protectOnIndent: this.pluginSettings.protectOnIndent,
 						rules: this.pluginSettings.rules.map((rule) => ({ ...rule })),
 					};
 					await this.saveData(snapshot);
