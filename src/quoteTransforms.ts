@@ -94,10 +94,27 @@ export function transformIntegrateLine(
 	};
 }
 
+function hasAdjacentUnprotectedContent(
+	lines: readonly string[],
+	protectedMask: readonly boolean[],
+	index: number,
+	step: -1 | 1,
+): boolean {
+	for (let i = index + step; i >= 0 && i < lines.length; i += step) {
+		if (protectedMask[i]) {
+			return false;
+		}
+		if ((lines[i] ?? '').trim() !== '') {
+			return true;
+		}
+	}
+	return false;
+}
+
 /**
  * Wraps all non-protected full lines in `> `.
- * Blank lines strictly between two nearby non-protected content lines also receive `> `
- * so blockquotes and callouts do not split.
+ * Blank lines between two unprotected content lines (without crossing a protected line)
+ * also receive `> ` so blockquotes and callouts do not split.
  */
 export function transformIntegrateSelection(
 	lines: readonly string[],
@@ -105,17 +122,6 @@ export function transformIntegrateSelection(
 ): BlockTransformResult {
 	const newLines = lines.slice();
 	const shifts: number[] = Array.from({ length: lines.length }, () => 0);
-
-	let firstEligible = -1;
-	let lastEligible = -1;
-	for (let i = 0; i < lines.length; i++) {
-		if (!protectedMask[i]) {
-			if (firstEligible === -1) {
-				firstEligible = i;
-			}
-			lastEligible = i;
-		}
-	}
 
 	for (let i = 0; i < lines.length; i++) {
 		if (protectedMask[i]) {
@@ -128,24 +134,12 @@ export function transformIntegrateSelection(
 		if (hasContent) {
 			newLines[i] = '> ' + line;
 			shifts[i] = 2;
-		} else if (i > firstEligible && i < lastEligible) {
-			let prev = i - 1;
-			while (prev >= 0 && protectedMask[prev]) {
-				prev--;
-			}
-			let next = i + 1;
-			while (next < lines.length && protectedMask[next]) {
-				next++;
-			}
-
-			if (prev >= 0 && next < lines.length) {
-				const prevHasContent = (lines[prev] ?? '').trim() !== '';
-				const nextHasContent = (lines[next] ?? '').trim() !== '';
-				if (prevHasContent && nextHasContent) {
-					newLines[i] = '> ' + line;
-					shifts[i] = 2;
-				}
-			}
+		} else if (
+			hasAdjacentUnprotectedContent(lines, protectedMask, i, -1) &&
+			hasAdjacentUnprotectedContent(lines, protectedMask, i, 1)
+		) {
+			newLines[i] = '> ' + line;
+			shifts[i] = 2;
 		}
 	}
 
