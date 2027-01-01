@@ -28,27 +28,20 @@
 	padding-top: 0;
 }
 
-.quotify-rule-modal .quotify-field-stacked input[type='text'] {
+.quotify-rule-modal .quotify-field-stacked input[type='text'],
+.quotify-rule-modal .quotify-field-stacked textarea {
 	width: 100%;
 	box-sizing: border-box;
 }
 
-.quotify-rule-modal input.quotify-input-mono {
+.quotify-rule-modal textarea.quotify-input-mono {
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-small);
-}
-
-.quotify-rule-modal .quotify-test-status {
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-}
-
-.quotify-rule-modal .quotify-test-status.is-match {
-	color: var(--text-success);
-}
-
-.quotify-rule-modal .quotify-test-status.is-miss {
-	color: var(--text-muted);
+	line-height: 1.45;
+	min-height: 52px;
+	resize: vertical;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 .quotify-rule-modal .quotify-rule-error {

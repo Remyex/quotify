@@ -1,5 +1,5 @@
-import { App, ButtonComponent, Modal, Setting, TextComponent } from 'obsidian';
-import { testLineAgainstRule, validateProtectionRule } from '../protection';
+import { App, ButtonComponent, Modal, Setting, TextAreaComponent, TextComponent } from 'obsidian';
+import { validateProtectionRule } from '../protection';
 import {
 	PROTECTION_RULE_KINDS,
 	ProtectionRule,
@@ -18,7 +18,6 @@ export class ProtectionRuleModal extends Modal {
 	private endPattern: string;
 	private exactEndLine: boolean;
 	private caseSensitive: boolean;
-	private testLine = '';
 
 	private readonly enabled: boolean;
 	private readonly ruleId: string;
@@ -26,11 +25,10 @@ export class ProtectionRuleModal extends Modal {
 	private readonly onSubmit: (rule: ProtectionRule) => void;
 
 	private nameInput: TextComponent | null = null;
-	private patternInput: TextComponent | null = null;
+	private patternInput: TextAreaComponent | null = null;
 	private patternSetting: Setting | null = null;
 	private endPatternSetting: Setting | null = null;
 	private exactEndLineSetting: Setting | null = null;
-	private testStatusEl: HTMLElement | null = null;
 	private errorEl: HTMLElement | null = null;
 	private saveButton: ButtonComponent | null = null;
 
@@ -90,35 +88,39 @@ export class ProtectionRuleModal extends Modal {
 		this.patternSetting = new Setting(contentEl)
 			.setName(this.kind === 'block' ? 'Start marker' : 'Pattern')
 			.setDesc(this.getPatternDescription())
-			.addText((text) => {
-				this.patternInput = text;
-				text
+			.addTextArea((area) => {
+				this.patternInput = area;
+				area
 					.setPlaceholder(this.getPatternPlaceholder())
 					.setValue(this.pattern)
 					.onChange((value) => {
-						this.pattern = value;
+						const cleaned = this.stripNewlines(value, area);
+						this.pattern = cleaned;
 						this.updateValidation();
 					});
-				text.inputEl.addClass('quotify-input-mono');
-				text.inputEl.setAttr('spellcheck', 'false');
-				this.bindEnterToSave(text.inputEl);
+				area.inputEl.rows = 2;
+				area.inputEl.addClass('quotify-input-mono');
+				area.inputEl.setAttr('spellcheck', 'false');
+				this.bindEnterToSave(area.inputEl);
 			});
 		this.patternSetting.settingEl.addClass('quotify-field-stacked');
 
 		this.endPatternSetting = new Setting(contentEl)
 			.setName('End marker')
 			.setDesc('Must differ from the start marker. Symmetric block rules are not supported.')
-			.addText((text) => {
-				text
+			.addTextArea((area) => {
+				area
 					.setPlaceholder('Closing marker')
 					.setValue(this.endPattern)
 					.onChange((value) => {
-						this.endPattern = value;
+						const cleaned = this.stripNewlines(value, area);
+						this.endPattern = cleaned;
 						this.updateValidation();
 					});
-				text.inputEl.addClass('quotify-input-mono');
-				text.inputEl.setAttr('spellcheck', 'false');
-				this.bindEnterToSave(text.inputEl);
+				area.inputEl.rows = 2;
+				area.inputEl.addClass('quotify-input-mono');
+				area.inputEl.setAttr('spellcheck', 'false');
+				this.bindEnterToSave(area.inputEl);
 			});
 		this.endPatternSetting.settingEl.addClass('quotify-field-stacked');
 
@@ -128,7 +130,6 @@ export class ProtectionRuleModal extends Modal {
 			.addToggle((toggle) => {
 				toggle.setValue(this.exactEndLine).onChange((value) => {
 					this.exactEndLine = value;
-					this.updateTestPreview();
 				});
 			});
 
@@ -141,25 +142,6 @@ export class ProtectionRuleModal extends Modal {
 					this.updateValidation();
 				});
 			});
-
-		const testSetting = new Setting(contentEl)
-			.setName('Test line')
-			.setDesc('Optional sample line to verify this rule before saving.')
-			.addText((text) => {
-				text
-					.setPlaceholder('Paste a sample line to test')
-					.setValue(this.testLine)
-					.onChange((value) => {
-						this.testLine = value;
-						this.updateTestPreview();
-					});
-				text.inputEl.addClass('quotify-input-mono');
-				text.inputEl.setAttr('spellcheck', 'false');
-			});
-		testSetting.settingEl.addClass('quotify-field-stacked');
-
-		this.testStatusEl = testSetting.controlEl.createDiv({ cls: 'quotify-test-status' });
-		this.testStatusEl.toggle(false);
 
 		this.errorEl = contentEl.createDiv({ cls: 'quotify-rule-error' });
 		this.errorEl.setAttr('role', 'alert');
@@ -187,8 +169,17 @@ export class ProtectionRuleModal extends Modal {
 		this.contentEl.empty();
 	}
 
-	private bindEnterToSave(inputEl: HTMLInputElement): void {
-		inputEl.addEventListener('keydown', (event: KeyboardEvent) => {
+	private stripNewlines(value: string, area: TextAreaComponent): string {
+		if (!/[\r\n]/.test(value)) {
+			return value;
+		}
+		const cleaned = value.replace(/[\r\n]+/g, '');
+		area.setValue(cleaned);
+		return cleaned;
+	}
+
+	private bindEnterToSave(el: HTMLElement): void {
+		el.addEventListener('keydown', (event: KeyboardEvent) => {
 			if (event.key === 'Enter' && !event.isComposing) {
 				event.preventDefault();
 				this.handleSave();
@@ -235,32 +226,6 @@ export class ProtectionRuleModal extends Modal {
 		}
 	}
 
-	private updateTestPreview(): void {
-		if (!this.testStatusEl) {
-			return;
-		}
-		if (this.testLine.length === 0) {
-			this.testStatusEl.setText('');
-			this.testStatusEl.toggle(false);
-			return;
-		}
-
-		const result = testLineAgainstRule(
-			{
-				kind: this.kind,
-				pattern: this.pattern,
-				endPattern: this.kind === 'block' ? this.endPattern : undefined,
-				exactEndLine: this.kind === 'block' ? this.exactEndLine : undefined,
-				caseSensitive: this.caseSensitive,
-			},
-			this.testLine,
-		);
-		this.testStatusEl.setText(result.label);
-		this.testStatusEl.toggleClass('is-match', result.matched);
-		this.testStatusEl.toggleClass('is-miss', !result.matched);
-		this.testStatusEl.toggle(true);
-	}
-
 	private updateValidation(): boolean {
 		const validation = validateProtectionRule({
 			kind: this.kind,
@@ -276,7 +241,6 @@ export class ProtectionRuleModal extends Modal {
 		if (this.saveButton) {
 			this.saveButton.buttonEl.disabled = !validation.valid;
 		}
-		this.updateTestPreview();
 		return validation.valid;
 	}
 
