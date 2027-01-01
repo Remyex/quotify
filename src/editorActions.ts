@@ -45,6 +45,10 @@ function readRangeLines(reader: DocumentLineReader, startLine: number, endLine: 
 	return lines;
 }
 
+function isAllProtected(mask: readonly boolean[] | undefined): boolean {
+	return Boolean(mask && mask.length > 0 && mask.every(Boolean));
+}
+
 function applyBlockTransform(
 	editor: Editor,
 	reader: DocumentLineReader,
@@ -102,6 +106,10 @@ export function integrateEditor(editor: Editor, settings: QuotifySettings): void
 	);
 	const lines = readRangeLines(reader, startLine, endLine);
 	const protectedMask = computeProtectedMaskForRange(reader, startLine, lines.length, settings);
+	if (isAllProtected(protectedMask)) {
+		new Notice('All selected lines are protected and cannot be wrapped.');
+		return;
+	}
 	const result = transformIntegrateSelection(lines, protectedMask);
 
 	applyBlockTransform(editor, reader, start, end, isReversed, startLine, endLine, lines, result);
@@ -140,6 +148,10 @@ export function unintegrateEditor(editor: Editor, settings: QuotifySettings): vo
 	const protectedMask = settings.protectOnUnintegrate
 		? computeProtectedMaskForRange(reader, startLine, lines.length, settings)
 		: undefined;
+	if (isAllProtected(protectedMask)) {
+		new Notice('All selected lines are protected and cannot be unwrapped.');
+		return;
+	}
 	const result = transformUnintegrateSelection(lines, protectedMask);
 
 	applyBlockTransform(editor, reader, start, end, isReversed, startLine, endLine, lines, result);
@@ -162,12 +174,20 @@ export function absoluteIndentEditor(
 		? computeProtectedMaskForRange(reader, startLine, lines.length, settings)
 		: undefined;
 
-	if (!editor.somethingSelected() && protectedMask?.[0]) {
-		new Notice(
-			indent
-				? 'This line is protected and cannot be indented.'
-				: 'This line is protected and cannot be unindented.',
-		);
+	if (isAllProtected(protectedMask)) {
+		if (!editor.somethingSelected()) {
+			new Notice(
+				indent
+					? 'This line is protected and cannot be indented.'
+					: 'This line is protected and cannot be unindented.',
+			);
+		} else {
+			new Notice(
+				indent
+					? 'All selected lines are protected and cannot be indented.'
+					: 'All selected lines are protected and cannot be unindented.',
+			);
+		}
 		return;
 	}
 
