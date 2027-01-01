@@ -137,10 +137,7 @@ export function transformIntegrateLine(
 	const indent = getLeadingIndent(lineText);
 	const rest = lineText.slice(indent.length);
 	const newLine = indent + '> ' + rest;
-	const keepAtIndent = cursorCh === indent.length && rest.startsWith('>');
-	const newCursorCh = keepAtIndent
-		? cursorCh
-		: applyEditToColumn(cursorCh, { shift: 2, at: indent.length });
+	const newCursorCh = applyEditToColumn(cursorCh, { shift: 2, at: indent.length });
 
 	return {
 		newLine,

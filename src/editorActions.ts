@@ -1,29 +1,35 @@
-import { Editor, Notice } from 'obsidian';
+import { Editor, EditorSelectionOrCaret, Notice } from 'obsidian';
 import { computeProtectedMaskForRange, DocumentLineReader } from './protection';
 import {
 	applyLineEditsToSelection,
 	BlockTransformResult,
+	getLeadingIndent,
+	LineEdit,
 	orderSelection,
 	resolveTargetLineRange,
 	transformAbsoluteIndent,
 	transformIntegrateLine,
 	transformIntegrateSelection,
-	transformUnintegrateLine,
 	transformUnintegrateSelection,
 } from './quoteTransforms';
-import { EditorPos, QuotifySettings } from './types';
+import { OrderedSelection, QuotifySettings } from './types';
 
-function restoreSelection(
-	editor: Editor,
-	start: EditorPos,
-	end: EditorPos,
-	isReversed: boolean,
-): void {
-	if (isReversed) {
-		editor.setSelection(end, start);
-	} else {
-		editor.setSelection(start, end);
-	}
+interface IndexedSelection {
+	index: number;
+	ordered: OrderedSelection;
+	startLine: number;
+	endLine: number;
+}
+
+interface SelectionGroup {
+	startLine: number;
+	endLine: number;
+	items: IndexedSelection[];
+}
+
+interface ProtectionMessages {
+	single: string;
+	multi: string;
 }
 
 function createEditorReader(editor: Editor): DocumentLineReader {
@@ -31,10 +37,6 @@ function createEditorReader(editor: Editor): DocumentLineReader {
 		lineCount: editor.lineCount(),
 		getLine: (line: number): string => editor.getLine(line) ?? '',
 	};
-}
-
-function getOrderedEditorSelection(editor: Editor) {
-	return orderSelection(editor.getCursor('anchor'), editor.getCursor('head'));
 }
 
 function readRangeLines(reader: DocumentLineReader, startLine: number, endLine: number): string[] {
@@ -49,112 +51,176 @@ function isAllProtected(mask: readonly boolean[] | undefined): boolean {
 	return Boolean(mask && mask.length > 0 && mask.every(Boolean));
 }
 
-function applyBlockTransform(
-	editor: Editor,
+function isCollapsedSelection(ordered: OrderedSelection): boolean {
+	return ordered.start.line === ordered.end.line && ordered.start.ch === ordered.end.ch;
+}
+
+function buildSelectionGroups(
 	reader: DocumentLineReader,
-	start: EditorPos,
-	end: EditorPos,
-	isReversed: boolean,
-	startLine: number,
-	endLine: number,
-	originalLines: readonly string[],
-	result: BlockTransformResult,
+	selections: readonly EditorSelectionOrCaret[],
+): { indexed: IndexedSelection[]; groups: SelectionGroup[] } {
+	const getLineLength = (line: number): number => reader.getLine(line).length;
+	const indexed: IndexedSelection[] = selections.map((sel, index) => {
+		const anchor = sel.anchor;
+		const head = sel.head ?? sel.anchor;
+		const ordered = orderSelection(anchor, head);
+		const range = isCollapsedSelection(ordered)
+			? { startLine: ordered.start.line, endLine: ordered.start.line }
+			: resolveTargetLineRange(ordered.start, ordered.end, getLineLength);
+		return {
+			index,
+			ordered,
+			startLine: range.startLine,
+			endLine: range.endLine,
+		};
+	});
+
+	const sorted = indexed.slice().sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine);
+	const groups: SelectionGroup[] = [];
+	for (const item of sorted) {
+		const last = groups[groups.length - 1];
+		if (last && item.startLine <= last.endLine) {
+			last.endLine = Math.max(last.endLine, item.endLine);
+			last.items.push(item);
+		} else {
+			groups.push({
+				startLine: item.startLine,
+				endLine: item.endLine,
+				items: [item],
+			});
+		}
+	}
+
+	return { indexed, groups };
+}
+
+function runMultiCursorTransform(
+	editor: Editor,
+	settings: QuotifySettings,
+	useProtection: boolean,
+	messages: ProtectionMessages,
+	transformGroup: (
+		lines: readonly string[],
+		protectedMask: readonly boolean[] | undefined,
+	) => BlockTransformResult,
 ): void {
-	const hasChanges = result.newLines.some((line, idx) => line !== originalLines[idx]);
-	if (!hasChanges) {
+	const rawSelections = editor.listSelections();
+	if (rawSelections.length === 0) {
 		return;
 	}
 
-	const lastLineLength = reader.getLine(endLine).length;
-	editor.replaceRange(
-		result.newLines.join('\n'),
-		{ line: startLine, ch: 0 },
-		{ line: endLine, ch: lastLineLength },
-	);
+	const reader = createEditorReader(editor);
+	const { indexed, groups } = buildSelectionGroups(reader, rawSelections);
 
-	const shifted = applyLineEditsToSelection(start, end, startLine, result.edits);
-	restoreSelection(editor, shifted.start, shifted.end, isReversed);
+	interface PlannedGroup {
+		group: SelectionGroup;
+		originalLines: string[];
+		result: BlockTransformResult;
+		hasChanges: boolean;
+	}
+
+	const planned: PlannedGroup[] = [];
+	let blockedGroupCount = 0;
+
+	for (const group of groups) {
+		const originalLines = readRangeLines(reader, group.startLine, group.endLine);
+		const protectedMask = useProtection
+			? computeProtectedMaskForRange(reader, group.startLine, originalLines.length, settings)
+			: undefined;
+
+		if (isAllProtected(protectedMask)) {
+			blockedGroupCount++;
+			continue;
+		}
+
+		const result = transformGroup(originalLines, protectedMask);
+		const hasChanges = result.newLines.some((line, idx) => line !== originalLines[idx]);
+		planned.push({ group, originalLines, result, hasChanges });
+	}
+
+	if (blockedGroupCount === groups.length) {
+		const first = indexed[0];
+		const isSingleCursor = indexed.length === 1 && first !== undefined && isCollapsedSelection(first.ordered);
+		new Notice(isSingleCursor ? messages.single : messages.multi);
+		return;
+	}
+
+	const anyChanges = planned.some((item) => item.hasChanges);
+	if (!anyChanges) {
+		return;
+	}
+
+	const updatedSelections: EditorSelectionOrCaret[] = new Array<EditorSelectionOrCaret>(indexed.length);
+	for (const item of indexed) {
+		updatedSelections[item.index] = item.ordered.isReversed
+			? { anchor: item.ordered.end, head: item.ordered.start }
+			: { anchor: item.ordered.start, head: item.ordered.end };
+	}
+
+	// Apply replacements bottom-to-top to keep earlier line indices valid.
+	for (let i = planned.length - 1; i >= 0; i--) {
+		const entry = planned[i];
+		if (!entry) {
+			continue;
+		}
+		if (entry.hasChanges) {
+			const lastLineLength = reader.getLine(entry.group.endLine).length;
+			editor.replaceRange(
+				entry.result.newLines.join('\n'),
+				{ line: entry.group.startLine, ch: 0 },
+				{ line: entry.group.endLine, ch: lastLineLength },
+			);
+		}
+		for (const item of entry.group.items) {
+			const shifted = applyLineEditsToSelection(
+				item.ordered.start,
+				item.ordered.end,
+				entry.group.startLine,
+				entry.result.edits,
+			);
+			updatedSelections[item.index] = item.ordered.isReversed
+				? { anchor: shifted.end, head: shifted.start }
+				: { anchor: shifted.start, head: shifted.end };
+		}
+	}
+
+	editor.setSelections(updatedSelections);
 }
 
 export function integrateEditor(editor: Editor, settings: QuotifySettings): void {
-	const reader = createEditorReader(editor);
-
-	if (!editor.somethingSelected()) {
-		const pos = editor.getCursor();
-		const lineText = reader.getLine(pos.line);
-		const isProtected = computeProtectedMaskForRange(reader, pos.line, 1, settings)[0] ?? false;
-
-		const result = transformIntegrateLine(lineText, pos.ch, isProtected);
-		if (result.blocked) {
-			new Notice('This line is protected and cannot be wrapped.');
-			return;
-		}
-		if (result.newLine === lineText) {
-			return;
-		}
-
-		editor.setLine(pos.line, result.newLine);
-		editor.setCursor({ line: pos.line, ch: result.newCursorCh });
-		return;
-	}
-
-	const { start, end, isReversed } = getOrderedEditorSelection(editor);
-	const { startLine, endLine } = resolveTargetLineRange(
-		start,
-		end,
-		(line) => reader.getLine(line).length,
+	runMultiCursorTransform(
+		editor,
+		settings,
+		true,
+		{
+			single: 'This line is protected and cannot be wrapped.',
+			multi: 'All selected lines are protected and cannot be wrapped.',
+		},
+		(lines, protectedMask) => {
+			if (lines.length === 1) {
+				const line = lines[0] ?? '';
+				const isProtected = protectedMask?.[0] ?? false;
+				const indent = getLeadingIndent(line);
+				const single = transformIntegrateLine(line, indent.length, isProtected);
+				const edit: LineEdit = single.blocked ? { shift: 0, at: 0 } : { shift: 2, at: indent.length };
+				return { newLines: [single.newLine], edits: [edit] };
+			}
+			return transformIntegrateSelection(lines, protectedMask ?? []);
+		},
 	);
-	const lines = readRangeLines(reader, startLine, endLine);
-	const protectedMask = computeProtectedMaskForRange(reader, startLine, lines.length, settings);
-	if (isAllProtected(protectedMask)) {
-		new Notice('All selected lines are protected and cannot be wrapped.');
-		return;
-	}
-	const result = transformIntegrateSelection(lines, protectedMask);
-
-	applyBlockTransform(editor, reader, start, end, isReversed, startLine, endLine, lines, result);
 }
 
 export function unintegrateEditor(editor: Editor, settings: QuotifySettings): void {
-	const reader = createEditorReader(editor);
-
-	if (!editor.somethingSelected()) {
-		const pos = editor.getCursor();
-		const lineText = reader.getLine(pos.line);
-		const isProtected = settings.protectOnUnintegrate
-			? (computeProtectedMaskForRange(reader, pos.line, 1, settings)[0] ?? false)
-			: false;
-		const result = transformUnintegrateLine(lineText, pos.ch, isProtected);
-		if (result.blocked) {
-			new Notice('This line is protected and cannot be unwrapped.');
-			return;
-		}
-		if (result.newLine === lineText) {
-			return;
-		}
-
-		editor.setLine(pos.line, result.newLine);
-		editor.setCursor({ line: pos.line, ch: result.newCursorCh });
-		return;
-	}
-
-	const { start, end, isReversed } = getOrderedEditorSelection(editor);
-	const { startLine, endLine } = resolveTargetLineRange(
-		start,
-		end,
-		(line) => reader.getLine(line).length,
+	runMultiCursorTransform(
+		editor,
+		settings,
+		settings.protectOnUnintegrate,
+		{
+			single: 'This line is protected and cannot be unwrapped.',
+			multi: 'All selected lines are protected and cannot be unwrapped.',
+		},
+		(lines, protectedMask) => transformUnintegrateSelection(lines, protectedMask),
 	);
-	const lines = readRangeLines(reader, startLine, endLine);
-	const protectedMask = settings.protectOnUnintegrate
-		? computeProtectedMaskForRange(reader, startLine, lines.length, settings)
-		: undefined;
-	if (isAllProtected(protectedMask)) {
-		new Notice('All selected lines are protected and cannot be unwrapped.');
-		return;
-	}
-	const result = transformUnintegrateSelection(lines, protectedMask);
-
-	applyBlockTransform(editor, reader, start, end, isReversed, startLine, endLine, lines, result);
 }
 
 export function absoluteIndentEditor(
@@ -162,35 +228,18 @@ export function absoluteIndentEditor(
 	indent: boolean,
 	settings: QuotifySettings,
 ): void {
-	const reader = createEditorReader(editor);
-	const { start, end, isReversed } = getOrderedEditorSelection(editor);
-	const { startLine, endLine } = resolveTargetLineRange(
-		start,
-		end,
-		(line) => reader.getLine(line).length,
+	runMultiCursorTransform(
+		editor,
+		settings,
+		settings.protectOnIndent,
+		{
+			single: indent
+				? 'This line is protected and cannot be indented.'
+				: 'This line is protected and cannot be unindented.',
+			multi: indent
+				? 'All selected lines are protected and cannot be indented.'
+				: 'All selected lines are protected and cannot be unindented.',
+		},
+		(lines, protectedMask) => transformAbsoluteIndent(lines, indent, protectedMask),
 	);
-	const lines = readRangeLines(reader, startLine, endLine);
-	const protectedMask = settings.protectOnIndent
-		? computeProtectedMaskForRange(reader, startLine, lines.length, settings)
-		: undefined;
-
-	if (isAllProtected(protectedMask)) {
-		if (!editor.somethingSelected()) {
-			new Notice(
-				indent
-					? 'This line is protected and cannot be indented.'
-					: 'This line is protected and cannot be unindented.',
-			);
-		} else {
-			new Notice(
-				indent
-					? 'All selected lines are protected and cannot be indented.'
-					: 'All selected lines are protected and cannot be unindented.',
-			);
-		}
-		return;
-	}
-
-	const result = transformAbsoluteIndent(lines, indent, protectedMask);
-	applyBlockTransform(editor, reader, start, end, isReversed, startLine, endLine, lines, result);
 }
