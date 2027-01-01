@@ -9,12 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Editor commands to wrap (`quotify:integrate`) and unwrap (`quotify:unintegrate`) Markdown quote and callout layers (`> ` / `>`).
-- Smart blank-line handling so multi-line selections stay inside a single contiguous quote or callout block.
-- Absolute block indent (`quotify:indent-block`) and unindent (`quotify:unindent-block`) commands operating at column 0 across leading `>` markers.
-- User-defined, empty-by-default protection system supporting optional toggles for YAML frontmatter, removing quote layers, and indent/unindent, plus custom **Prefix**, **Exact line**, **Regular expression**, and asymmetric **Block (start and end)** rules (with optional exact end-line matching).
-- Rule creation and editing modal with stacked, vertically resizable monospace pattern fields, Enter-to-save, and live validation (rejecting empty patterns, invalid regular expressions, and symmetric block markers).
-- Compact, responsive protection rules table in **Settings → Quotify** with search, search-scope menu, filter pills with live counts, and view-only sorting.
-- Validated settings loading with debounced, serialized persistence to prevent write races in synced vaults.
-- Cursor offset recalculation and forward/backward selection direction preservation across all editor commands.
-- Mobile-compatible, zero-dependency, offline-first build with full ESLint (`eslint-plugin-obsidianmd`) and GitHub Actions CI/release workflows.
+- Four editor commands (`quotify:integrate`, `quotify:unintegrate`, `quotify:indent-block`, `quotify:unindent-block`) to add/remove Markdown quote and callout layers (`> ` / `>`) and absolutely indent/unindent blocks at column 0.
+- Anchor-indentation depth matching so adding or removing quote layers follows the indentation of the first eligible line without disturbing nested quotes at other depths.
+- Smart blank-line handling wrapping consecutive blank lines between unprotected content while stopping at protected lines and selection boundaries.
+- Unified full-line range resolution across all commands with symmetric start/end boundary exclusion, consistent cursor shifting, reversed selection preservation, and skipping empty lines during absolute indent.
+- Full multi-cursor support with overlapping-range merging, independent handling of adjacent indent depths, and no-op edit guards to keep Undo history clean.
+- Empty-by-default, user-defined protection system with optional toggles for YAML frontmatter, removing quote layers, and indent/unindent, plus custom **Prefix**, **Exact line**, **Regular expression**, and asymmetric **Block (start and end)** rules (with optional exact end-line matching) and singular/plural protection notices.
+- Compact, responsive protection rules table in **Settings → Quotify** with multi-word search, search-scope menu, filter pills with live counts, natural view-only sorting, and a rule modal with vertically resizable, ligature-free monospace fields and live validation.
+- Validated settings loading with debounced, serialized persistence (flushed on closing settings and on unload) to prevent write races in synced vaults.
+- Mobile-compatible, zero-dependency, offline-first build using only the public Obsidian API, with ESLint (`eslint-plugin-obsidianmd`), zero-dependency `node:test` unit/integration suite, and GitHub Actions CI/release workflows.
