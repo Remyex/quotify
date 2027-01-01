@@ -16,6 +16,7 @@ export class ProtectionRuleModal extends Modal {
 	private kind: ProtectionRuleKind;
 	private pattern: string;
 	private endPattern: string;
+	private exactEndLine: boolean;
 	private caseSensitive: boolean;
 	private readonly enabled: boolean;
 	private readonly ruleId: string;
@@ -26,6 +27,7 @@ export class ProtectionRuleModal extends Modal {
 	private saveButton: ButtonComponent | null = null;
 	private patternSetting: Setting | null = null;
 	private endPatternSetting: Setting | null = null;
+	private exactEndLineSetting: Setting | null = null;
 
 	constructor(
 		app: App,
@@ -40,6 +42,7 @@ export class ProtectionRuleModal extends Modal {
 		this.kind = existingRule?.kind ?? 'prefix';
 		this.pattern = existingRule?.pattern ?? '';
 		this.endPattern = existingRule?.endPattern ?? '';
+		this.exactEndLine = existingRule?.exactEndLine ?? false;
 		this.caseSensitive = existingRule?.caseSensitive ?? false;
 		this.onSubmit = onSubmit;
 	}
@@ -102,6 +105,15 @@ export class ProtectionRuleModal extends Modal {
 						this.endPattern = value;
 						this.updateValidation();
 					});
+			});
+
+		this.exactEndLineSetting = new Setting(contentEl)
+			.setName('End marker on its own line')
+			.setDesc('Only close the block when the trimmed line equals the end marker.')
+			.addToggle((toggle) => {
+				toggle.setValue(this.exactEndLine).onChange((value) => {
+					this.exactEndLine = value;
+				});
 			});
 
 		new Setting(contentEl)
@@ -176,6 +188,9 @@ export class ProtectionRuleModal extends Modal {
 		if (this.endPatternSetting) {
 			this.endPatternSetting.settingEl.toggle(this.kind === 'block');
 		}
+		if (this.exactEndLineSetting) {
+			this.exactEndLineSetting.settingEl.toggle(this.kind === 'block');
+		}
 	}
 
 	private updateValidation(): boolean {
@@ -211,6 +226,7 @@ export class ProtectionRuleModal extends Modal {
 		};
 		if (this.kind === 'block') {
 			rule.endPattern = this.endPattern.trim();
+			rule.exactEndLine = this.exactEndLine;
 		}
 		this.onSubmit(rule);
 		this.close();

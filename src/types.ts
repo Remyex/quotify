@@ -21,6 +21,7 @@ export interface ProtectionRule {
 	kind: ProtectionRuleKind;
 	pattern: string;
 	endPattern?: string;
+	exactEndLine?: boolean;
 	caseSensitive: boolean;
 }
 

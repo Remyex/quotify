@@ -39,6 +39,10 @@ function sanitizeRule(raw: unknown): ProtectionRule | null {
 			hasOwn(record, 'endPattern') && typeof record.endPattern === 'string'
 				? record.endPattern
 				: '';
+		rule.exactEndLine =
+			hasOwn(record, 'exactEndLine') && typeof record.exactEndLine === 'boolean'
+				? record.exactEndLine
+				: false;
 	}
 
 	return rule;
@@ -77,13 +81,14 @@ export function sanitizeSettings(raw: unknown): QuotifySettings {
 function formatRuleSummary(rule: ProtectionRule): string {
 	const kindLabel = RULE_KIND_LABELS[rule.kind];
 	const caseSuffix = rule.caseSensitive ? ' · case-sensitive' : '';
+	const endLineSuffix = rule.kind === 'block' && rule.exactEndLine ? ' · end on own line' : '';
 	const body =
 		rule.kind === 'block'
 			? `${rule.pattern} → ${rule.endPattern ?? ''}`
 			: rule.pattern;
 	const validation = validateProtectionRule(rule);
 	const warning = validation.valid ? '' : ` · invalid: ${validation.error ?? ''}`;
-	return `${kindLabel} · ${body}${caseSuffix}${warning}`;
+	return `${kindLabel} · ${body}${endLineSuffix}${caseSuffix}${warning}`;
 }
 
 export interface QuotifySettingsHost {

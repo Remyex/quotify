@@ -33,7 +33,7 @@ Go to **Settings → Quotify** to configure protection:
   - **Prefix** — matches trimmed lines starting with the pattern.
   - **Exact line** — matches trimmed lines equal to the pattern.
   - **Regular expression** — tests each trimmed line against a JavaScript regular expression.
-  - **Block (start and end)** — protects from a line starting with the start marker through the line containing the end marker (markers must be different).
+  - **Block (start and end)** — protects from a line starting with the start marker through the line containing the end marker (markers must be different; optional **End marker on its own line** toggle ignores inline occurrences of the end marker).
 
 ## Installation
 

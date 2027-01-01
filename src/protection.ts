@@ -115,27 +115,41 @@ export function findFrontmatterEndLine(reader: DocumentLineReader): number {
 	return -1;
 }
 
+function matchesBlockEnd(
+	line: string,
+	endMarker: string,
+	caseSensitive: boolean,
+	exactEndLine: boolean,
+): boolean {
+	if (exactEndLine) {
+		return normalizeForCompare(line.trim(), caseSensitive) === normalizeForCompare(endMarker, caseSensitive);
+	}
+	return includesMarker(line, endMarker, caseSensitive);
+}
+
 function isInsideOpenAsymmetricBlock(
 	reader: DocumentLineReader,
 	startLine: number,
 	startMarker: string,
 	endMarker: string,
 	caseSensitive: boolean,
+	exactEndLine: boolean,
 ): boolean {
 	for (let i = startLine - 1; i >= 0; i--) {
 		const line = reader.getLine(i) ?? '';
 		const trimmed = line.trim();
 		if (startsWithMarker(trimmed, startMarker, caseSensitive)) {
-			for (let j = i; j < startLine; j++) {
+			const checkFrom = exactEndLine ? i + 1 : i;
+			for (let j = checkFrom; j < startLine; j++) {
 				const haystack =
-					j === i ? trimmed.slice(startMarker.length) : (reader.getLine(j) ?? '');
-				if (includesMarker(haystack, endMarker, caseSensitive)) {
+					!exactEndLine && j === i ? trimmed.slice(startMarker.length) : (reader.getLine(j) ?? '');
+				if (matchesBlockEnd(haystack, endMarker, caseSensitive, exactEndLine)) {
 					return false;
 				}
 			}
 			return true;
 		}
-		if (includesMarker(line, endMarker, caseSensitive)) {
+		if (matchesBlockEnd(line, endMarker, caseSensitive, exactEndLine)) {
 			return false;
 		}
 	}
@@ -151,6 +165,7 @@ function applyAsymmetricBlockRule(
 ): void {
 	const startMarker = rule.pattern.trim();
 	const endMarker = (rule.endPattern ?? '').trim();
+	const exactEndLine = rule.exactEndLine === true;
 	if (
 		startMarker.length === 0 ||
 		endMarker.length === 0 ||
@@ -165,6 +180,7 @@ function applyAsymmetricBlockRule(
 		startMarker,
 		endMarker,
 		rule.caseSensitive,
+		exactEndLine,
 	);
 
 	for (let offset = 0; offset < lineCount; offset++) {
@@ -174,14 +190,18 @@ function applyAsymmetricBlockRule(
 		if (!inBlock) {
 			if (startsWithMarker(trimmed, startMarker, rule.caseSensitive)) {
 				mask[offset] = true;
-				const afterStart = trimmed.slice(startMarker.length);
-				inBlock = !includesMarker(afterStart, endMarker, rule.caseSensitive);
+				if (exactEndLine) {
+					inBlock = true;
+				} else {
+					const afterStart = trimmed.slice(startMarker.length);
+					inBlock = !includesMarker(afterStart, endMarker, rule.caseSensitive);
+				}
 			}
 			continue;
 		}
 
 		mask[offset] = true;
-		if (includesMarker(line, endMarker, rule.caseSensitive)) {
+		if (matchesBlockEnd(line, endMarker, rule.caseSensitive, exactEndLine)) {
 			inBlock = false;
 		}
 	}
