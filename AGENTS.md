@@ -16,6 +16,8 @@ src/
   types.ts             # Settings interface, defaults, editor types, command specs
   settings.ts          # Settings sanitization and QuotifySettingTab UI
   ui/ruleModal.ts      # Modal for adding/editing protection rules with validation
+  ui/rulesTableData.ts # Pure search, filter, count, and sort helpers for rules table
+  ui/rulesTableMenus.ts # Sort and search-scope context menus for rules table
   protection.ts        # Pure protection rule engine and validation (no obsidian imports)
   quoteTransforms.ts   # Pure line/selection transform helpers (no obsidian imports)
   editorActions.ts     # Thin Obsidian Editor bridge calling pure transforms
@@ -35,6 +37,6 @@ src/
 - Follow `.editorconfig`: UTF-8, LF, tabs (`tab_width = 4`), single quotes, trailing newline.
 - Target `ES2021`: do not use `Object.hasOwn()` (use `Object.prototype.hasOwnProperty.call`).
 - Keep `src/protection.ts` and `src/quoteTransforms.ts` free of `obsidian` imports so they remain directly testable in Node.
-- Keep `minAppVersion` accurate (`0.15.0`) and never rename command IDs or plugin `id` after public release.
+- Keep `minAppVersion` accurate (`0.16.2`) and never rename command IDs or plugin `id` after public release.
 - Never commit `node_modules/`, `main.js`, `*.map`, or `data.json`.
 - UI copy uses sentence case; brand names are configured explicitly in `eslint.config.mts`.

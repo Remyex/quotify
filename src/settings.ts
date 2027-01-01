@@ -1,7 +1,21 @@
 import { App, Plugin, PluginSettingTab, setIcon, Setting } from 'obsidian';
 import { isRuleKind, validateProtectionRule } from './protection';
-import { ProtectionRule, QuotifySettings, RULE_KIND_LABELS } from './types';
+import { ProtectionRule, QuotifySettings } from './types';
 import { createRuleId, ProtectionRuleModal } from './ui/ruleModal';
+import {
+	getRuleFilterCounts,
+	getRuleMetaLabel,
+	getSearchPlaceholder,
+	getSearchScopeLabel,
+	getSearchTerms,
+	getSortButtonLabel,
+	getVisibleRules,
+	RuleFilterMode,
+	RuleSearchScope,
+	RuleSortDirection,
+	RuleSortField,
+} from './ui/rulesTableData';
+import { openRuleSearchScopeMenu, openRuleSortMenu } from './ui/rulesTableMenus';
 
 function hasOwn(obj: object, key: string): boolean {
 	return Object.prototype.hasOwnProperty.call(obj, key);
@@ -86,18 +100,15 @@ export function sanitizeSettings(raw: unknown): QuotifySettings {
 	return result;
 }
 
-function formatRuleSummary(rule: ProtectionRule): string {
-	const kindLabel = RULE_KIND_LABELS[rule.kind];
-	const caseSuffix = rule.caseSensitive ? ' · case-sensitive' : '';
-	const endLineSuffix = rule.kind === 'block' && rule.exactEndLine ? ' · end on own line' : '';
-	const body =
-		rule.kind === 'block'
-			? `${rule.pattern} → ${rule.endPattern ?? ''}`
-			: rule.pattern;
-	const validation = validateProtectionRule(rule);
-	const warning = validation.valid ? '' : ` · invalid: ${validation.error ?? ''}`;
-	return `${kindLabel} · ${body}${endLineSuffix}${caseSuffix}${warning}`;
-}
+const FILTER_DEFS: ReadonlyArray<{ mode: RuleFilterMode; label: string }> = [
+	{ mode: 'all', label: 'All' },
+	{ mode: 'enabled', label: 'Enabled' },
+	{ mode: 'disabled', label: 'Disabled' },
+	{ mode: 'prefix', label: 'Prefix' },
+	{ mode: 'exact', label: 'Exact' },
+	{ mode: 'regex', label: 'Regex' },
+	{ mode: 'block', label: 'Block' },
+];
 
 export interface QuotifySettingsHost {
 	pluginSettings: QuotifySettings;
@@ -107,6 +118,19 @@ export interface QuotifySettingsHost {
 
 export class QuotifySettingTab extends PluginSettingTab {
 	private readonly host: QuotifySettingsHost;
+
+	private filterMode: RuleFilterMode = 'all';
+	private searchQuery = '';
+	private searchScope: RuleSearchScope = 'all';
+	private sortField: RuleSortField = 'order';
+	private sortDirection: RuleSortDirection = 'asc';
+
+	private searchInputEl: HTMLInputElement | null = null;
+	private clearBtnEl: HTMLButtonElement | null = null;
+	private scopeBtnEl: HTMLButtonElement | null = null;
+	private sortBtnEl: HTMLButtonElement | null = null;
+	private filtersEl: HTMLElement | null = null;
+	private tableWrapEl: HTMLElement | null = null;
 
 	constructor(app: App, plugin: Plugin & QuotifySettingsHost) {
 		super(app, plugin);
@@ -161,7 +185,7 @@ export class QuotifySettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Custom rules')
-			.setDesc('Define custom lines or asymmetric blocks to skip when wrapping in quotes.')
+			.setDesc('Define custom lines or asymmetric blocks to skip when protection is applied.')
 			.addButton((button) => {
 				button
 					.setButtonText('Add rule')
@@ -170,58 +194,270 @@ export class QuotifySettingTab extends PluginSettingTab {
 						new ProtectionRuleModal(this.app, null, (newRule) => {
 							this.host.pluginSettings.rules.push(newRule);
 							this.host.scheduleSaveSettings();
-							this.render();
+							this.refreshTableSection();
 						}).open();
 					});
 			});
 
-		const { rules } = this.host.pluginSettings;
-		if (rules.length === 0) {
-			containerEl.createDiv({
-				cls: 'setting-item-description',
+		this.renderToolbar(containerEl);
+		this.tableWrapEl = containerEl.createDiv({ cls: 'quotify-table-wrap' });
+		this.refreshTableSection();
+	}
+
+	private renderToolbar(parentEl: HTMLElement): void {
+		const toolbar = parentEl.createDiv({ cls: 'quotify-toolbar' });
+
+		const searchRow = toolbar.createDiv({ cls: 'quotify-search-row' });
+		const searchWrap = searchRow.createDiv({ cls: 'quotify-search-wrap' });
+
+		this.searchInputEl = searchWrap.createEl('input', {
+			type: 'text',
+			cls: 'quotify-search',
+			attr: {
+				placeholder: getSearchPlaceholder(this.searchScope),
+				'aria-label': 'Search protection rules',
+			},
+		});
+		this.searchInputEl.value = this.searchQuery;
+		this.searchInputEl.addEventListener('input', () => {
+			this.searchQuery = this.searchInputEl?.value ?? '';
+			this.updateClearButton();
+			this.renderTable();
+		});
+
+		this.clearBtnEl = searchWrap.createEl('button', {
+			type: 'button',
+			cls: 'clickable-icon quotify-search-clear',
+			attr: {
+				'aria-label': 'Clear search',
+				title: 'Clear search',
+			},
+		});
+		setIcon(this.clearBtnEl, 'x');
+		this.clearBtnEl.addEventListener('click', () => {
+			this.searchQuery = '';
+			if (this.searchInputEl) {
+				this.searchInputEl.value = '';
+				this.searchInputEl.focus();
+			}
+			this.updateClearButton();
+			this.renderTable();
+		});
+		this.updateClearButton();
+
+		this.scopeBtnEl = searchRow.createEl('button', {
+			type: 'button',
+			cls: 'clickable-icon quotify-scope-btn',
+			attr: {
+				'aria-label': getSearchScopeLabel(this.searchScope),
+				title: getSearchScopeLabel(this.searchScope),
+			},
+		});
+		setIcon(this.scopeBtnEl, 'sliders-horizontal');
+		this.scopeBtnEl.addEventListener('click', (event) => {
+			openRuleSearchScopeMenu(event, this.searchScope, (scope) => {
+				this.searchScope = scope;
+				this.updateSearchScopeUi();
+				this.renderTable();
+			});
+		});
+
+		const filterBar = toolbar.createDiv({ cls: 'quotify-filter-bar' });
+		this.filtersEl = filterBar.createDiv({ cls: 'quotify-filters' });
+
+		const filterActions = filterBar.createDiv({ cls: 'quotify-filter-actions' });
+		this.sortBtnEl = filterActions.createEl('button', {
+			type: 'button',
+			cls: 'clickable-icon quotify-sort-btn',
+		});
+		setIcon(this.sortBtnEl, 'arrow-up-down');
+		this.updateSortButtonUi();
+		this.sortBtnEl.addEventListener('click', (event) => {
+			openRuleSortMenu(
+				event,
+				this.sortField,
+				this.sortDirection,
+				(field) => {
+					this.sortField = field;
+					this.updateSortButtonUi();
+					this.renderTable();
+				},
+				(direction) => {
+					this.sortDirection = direction;
+					this.updateSortButtonUi();
+					this.renderTable();
+				},
+			);
+		});
+	}
+
+	private updateClearButton(): void {
+		this.clearBtnEl?.toggleClass('is-visible', this.searchQuery.length > 0);
+	}
+
+	private updateSearchScopeUi(): void {
+		const label = getSearchScopeLabel(this.searchScope);
+		this.scopeBtnEl?.setAttr('aria-label', label);
+		this.scopeBtnEl?.setAttr('title', label);
+		this.searchInputEl?.setAttr('placeholder', getSearchPlaceholder(this.searchScope));
+	}
+
+	private updateSortButtonUi(): void {
+		const label = getSortButtonLabel(this.sortField, this.sortDirection);
+		this.sortBtnEl?.setAttr('aria-label', label);
+		this.sortBtnEl?.setAttr('title', label);
+	}
+
+	private refreshTableSection(): void {
+		this.renderFilterButtons();
+		this.renderTable();
+	}
+
+	private renderFilterButtons(): void {
+		if (!this.filtersEl) {
+			return;
+		}
+		this.filtersEl.empty();
+
+		const counts = getRuleFilterCounts(this.host.pluginSettings.rules);
+		for (const def of FILTER_DEFS) {
+			const count = counts[def.mode];
+			const btn = this.filtersEl.createEl('button', {
+				type: 'button',
+				cls: 'quotify-filter-btn',
+				text: `${def.label} (${count})`,
+			});
+			btn.toggleClass('is-active', this.filterMode === def.mode);
+			btn.addEventListener('click', () => {
+				this.filterMode = def.mode;
+				this.refreshTableSection();
+			});
+		}
+	}
+
+	private renderTable(): void {
+		if (!this.tableWrapEl) {
+			return;
+		}
+		this.tableWrapEl.empty();
+
+		const allRules = this.host.pluginSettings.rules;
+		if (allRules.length === 0) {
+			this.tableWrapEl.createDiv({
+				cls: 'quotify-empty',
 				text: 'No protection rules configured. Select Add rule to create one.',
 			});
 			return;
 		}
 
-		for (let i = 0; i < rules.length; i++) {
-			const rule = rules[i];
-			if (!rule) {
-				continue;
-			}
-			const displayName = rule.name.trim() || rule.pattern.trim() || 'Untitled rule';
-			new Setting(containerEl)
-				.setName(displayName)
-				.setDesc(formatRuleSummary(rule))
-				.addToggle((toggle) => {
-					toggle.setValue(rule.enabled).onChange((value) => {
-						rule.enabled = value;
-						this.host.scheduleSaveSettings();
-					});
-				})
-				.addButton((button) => {
-					setIcon(button.buttonEl, 'pencil');
-					button.onClick(() => {
-						new ProtectionRuleModal(this.app, rule, (updated) => {
-							this.host.pluginSettings.rules[i] = updated;
-							this.host.scheduleSaveSettings();
-							this.render();
-						}).open();
-					});
-					button.buttonEl.setAttr('aria-label', 'Edit rule');
-					button.buttonEl.setAttr('title', 'Edit rule');
-				})
-				.addButton((button) => {
-					setIcon(button.buttonEl, 'trash');
-					button.onClick(() => {
-						this.host.pluginSettings.rules.splice(i, 1);
-						this.host.scheduleSaveSettings();
-						this.render();
-					});
-					button.buttonEl.addClass('mod-warning');
-					button.buttonEl.setAttr('aria-label', 'Delete rule');
-					button.buttonEl.setAttr('title', 'Delete rule');
+		const terms = getSearchTerms(this.searchQuery);
+		const rows = getVisibleRules(
+			allRules,
+			this.filterMode,
+			terms,
+			this.searchScope,
+			this.sortField,
+			this.sortDirection,
+		);
+
+		if (rows.length === 0) {
+			this.tableWrapEl.createDiv({
+				cls: 'quotify-empty',
+				text: 'No matching rules found.',
+			});
+			return;
+		}
+
+		const table = this.tableWrapEl.createEl('table', { cls: 'quotify-table' });
+		const thead = table.createEl('thead');
+		const headerRow = thead.createEl('tr');
+		headerRow.createEl('th', { cls: 'quotify-col-rule', text: 'Rule' });
+		headerRow.createEl('th', { cls: 'quotify-col-pattern', text: 'Pattern' });
+		headerRow.createEl('th', { cls: 'quotify-col-actions', text: 'Actions' });
+
+		const tbody = table.createEl('tbody');
+		for (const rowData of rows) {
+			const { rule, originalIndex, displayName, patternText } = rowData;
+			const tr = tbody.createEl('tr');
+			tr.toggleClass('is-disabled', !rule.enabled);
+
+			const ruleCell = tr.createEl('td', { cls: 'quotify-cell-rule' });
+			ruleCell.createDiv({ cls: 'quotify-rule-name', text: displayName });
+
+			const validation = validateProtectionRule(rule);
+			const metaEl = ruleCell.createDiv({
+				cls: 'quotify-rule-meta',
+				text: getRuleMetaLabel(rule),
+			});
+			if (!validation.valid) {
+				metaEl.addClass('is-invalid');
+				ruleCell.createDiv({
+					cls: 'quotify-rule-invalid',
+					text: `Invalid: ${validation.error ?? ''}`,
 				});
+			}
+
+			const patternCell = tr.createEl('td', { cls: 'quotify-cell-pattern' });
+			patternCell.createDiv({ cls: 'quotify-pattern-text', text: patternText });
+
+			const actionsCell = tr.createEl('td', { cls: 'quotify-cell-actions' });
+			const actions = actionsCell.createDiv({ cls: 'quotify-actions' });
+
+			const toggleEl = actions.createDiv({
+				cls: 'checkbox-container quotify-rule-toggle',
+				attr: {
+					role: 'switch',
+					tabindex: '0',
+					'aria-checked': String(rule.enabled),
+					'aria-label': rule.enabled ? `Disable ${displayName}` : `Enable ${displayName}`,
+					title: rule.enabled ? 'Disable rule' : 'Enable rule',
+				},
+			});
+			toggleEl.toggleClass('is-enabled', rule.enabled);
+			const flipRule = (): void => {
+				rule.enabled = !rule.enabled;
+				this.host.scheduleSaveSettings();
+				this.refreshTableSection();
+			};
+			toggleEl.addEventListener('click', flipRule);
+			toggleEl.addEventListener('keydown', (event: KeyboardEvent) => {
+				if (event.key === 'Enter' || event.key === ' ') {
+					event.preventDefault();
+					flipRule();
+				}
+			});
+
+			const editBtn = actions.createEl('button', {
+				type: 'button',
+				cls: 'clickable-icon quotify-action-btn',
+				attr: {
+					'aria-label': 'Edit rule',
+					title: 'Edit rule',
+				},
+			});
+			setIcon(editBtn, 'pencil');
+			editBtn.addEventListener('click', () => {
+				new ProtectionRuleModal(this.app, rule, (updated) => {
+					this.host.pluginSettings.rules[originalIndex] = updated;
+					this.host.scheduleSaveSettings();
+					this.refreshTableSection();
+				}).open();
+			});
+
+			const deleteBtn = actions.createEl('button', {
+				type: 'button',
+				cls: 'clickable-icon quotify-action-btn quotify-delete-btn',
+				attr: {
+					'aria-label': 'Delete rule',
+					title: 'Delete rule',
+				},
+			});
+			setIcon(deleteBtn, 'trash');
+			deleteBtn.addEventListener('click', () => {
+				this.host.pluginSettings.rules.splice(originalIndex, 1);
+				this.host.scheduleSaveSettings();
+				this.refreshTableSection();
+			});
 		}
 	}
 }

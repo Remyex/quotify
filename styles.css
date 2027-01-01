@@ -1,3 +1,256 @@
+/* Settings rules table (matching plugin-renamer aesthetic) */
+
+.quotify-toolbar {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-2);
+	margin-bottom: var(--size-4-3);
+}
+
+.quotify-search-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
+}
+
+.quotify-search-wrap {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+}
+
+.quotify-search {
+	width: 100%;
+	padding-right: 28px;
+}
+
+.quotify-search-clear {
+	position: absolute;
+	right: 4px;
+	top: 50%;
+	transform: translateY(-50%);
+	padding: 2px;
+	display: none;
+}
+
+.quotify-search-clear.is-visible {
+	display: flex;
+}
+
+.quotify-scope-btn {
+	padding: var(--size-2-1);
+	flex-shrink: 0;
+}
+
+.quotify-filter-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+
+.quotify-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-2-2);
+}
+
+.quotify-filter-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
+}
+
+.quotify-sort-btn {
+	padding: var(--size-2-1);
+}
+
+.quotify-filter-btn {
+	font-size: var(--font-ui-smaller);
+	padding: var(--size-2-1) var(--size-4-2);
+	border-radius: var(--radius-m);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary);
+	color: var(--text-muted);
+	cursor: pointer;
+	height: auto;
+	box-shadow: none;
+}
+
+.quotify-filter-btn:hover {
+	color: var(--text-normal);
+	background-color: var(--background-modifier-hover);
+}
+
+.quotify-filter-btn.is-active {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.quotify-table-wrap {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	overflow: hidden;
+}
+
+.quotify-table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+	font-size: var(--font-ui-small);
+}
+
+.quotify-table thead th {
+	text-align: left;
+	font-weight: var(--font-semibold);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	background-color: var(--background-secondary);
+	padding: var(--size-4-2) var(--size-4-3);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.quotify-col-rule {
+	width: 30%;
+}
+
+.quotify-col-pattern {
+	width: 48%;
+}
+
+.quotify-col-actions {
+	width: 22%;
+	text-align: right;
+}
+
+.quotify-table thead th.quotify-col-actions {
+	text-align: right;
+}
+
+.quotify-table tbody tr {
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.quotify-table tbody tr:last-child {
+	border-bottom: none;
+}
+
+.quotify-table tbody tr:hover {
+	background-color: var(--background-secondary-alt);
+}
+
+.quotify-table tbody tr.is-disabled .quotify-cell-rule,
+.quotify-table tbody tr.is-disabled .quotify-cell-pattern {
+	opacity: 0.55;
+}
+
+.quotify-table td {
+	padding: var(--size-4-2) var(--size-4-3);
+	vertical-align: middle;
+	word-break: break-word;
+}
+
+.quotify-rule-name {
+	color: var(--text-normal);
+	font-weight: var(--font-medium);
+	line-height: 1.3;
+}
+
+.quotify-rule-meta {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	margin-top: 2px;
+	line-height: 1.25;
+}
+
+.quotify-rule-invalid {
+	color: var(--text-error);
+	font-size: var(--font-ui-smaller);
+	margin-top: 2px;
+	line-height: 1.25;
+}
+
+.quotify-pattern-text {
+	color: var(--text-normal);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	font-variant-ligatures: none;
+	font-feature-settings: 'liga' 0, 'calt' 0;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+.quotify-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--size-2-1);
+}
+
+.quotify-rule-toggle {
+	flex-shrink: 0;
+	margin-right: 2px;
+}
+
+.quotify-action-btn {
+	padding: var(--size-2-1);
+}
+
+.quotify-delete-btn:hover {
+	color: var(--text-error);
+}
+
+.quotify-empty {
+	padding: var(--size-4-6) var(--size-4-3);
+	text-align: center;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+@media (max-width: 600px) {
+	.quotify-table,
+	.quotify-table tbody,
+	.quotify-table tr,
+	.quotify-table td {
+		display: block;
+		width: 100%;
+	}
+
+	.quotify-table thead {
+		display: none;
+	}
+
+	.quotify-table tbody tr {
+		padding: var(--size-4-2) var(--size-4-3);
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: var(--size-2-2) var(--size-4-2);
+	}
+
+	.quotify-table td {
+		padding: 0;
+	}
+
+	.quotify-cell-rule {
+		grid-column: 1 / 2;
+	}
+
+	.quotify-cell-actions {
+		grid-column: 2 / 3;
+		grid-row: 1 / 2;
+		align-self: start;
+	}
+
+	.quotify-cell-pattern {
+		grid-column: 1 / -1;
+	}
+}
+
+/* Add / Edit protection rule modal */
+
 .quotify-rule-modal {
 	width: min(560px, 92vw);
 	max-width: 560px;
