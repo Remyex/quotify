@@ -1,7 +1,7 @@
 {
 	"name": "quotify",
 	"version": "1.0.0",
-	"description": "Wrap, unwrap, and absolutely indent Markdown quotes and callouts while protecting metadata lines and source links.",
+	"description": "Wrap, unwrap, and absolutely indent Markdown quotes and callouts with multi-cursor support and custom protection rules.",
 	"main": "main.js",
 	"type": "module",
 	"author": "Remyex <191717111+Remyex@users.noreply.github.com>",

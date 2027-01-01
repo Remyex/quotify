@@ -39,7 +39,7 @@ export default defineConfig(
 					ignoreWords: ['Quotify'],
 				},
 			],
-			// Keep display() because minAppVersion is 0.16.2 (below 1.13.0).
+			// Keep display() because minAppVersion is 1.0.0 (below 1.13.0).
 			'obsidianmd/settings-tab/prefer-setting-definitions': 'off',
 		},
 	},

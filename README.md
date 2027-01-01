@@ -110,7 +110,7 @@ All protection toggles and rules start **empty/off by default** — Quotify neve
 
 ## Compatibility
 
-- **Obsidian:** `v0.16.2+` (desktop and mobile, iOS and Android).
+- **Obsidian:** `v1.0.0+` (desktop and mobile, iOS and Android).
 - **Public API only:** Uses only documented Obsidian APIs (`Plugin`, `Editor`, `Notice`, `Modal`, `Menu`, `PluginSettingTab`) with no monkey-patching or undocumented internals.
 
 ## Installation

@@ -2,8 +2,8 @@
 	"id": "quotify",
 	"name": "Quotify",
 	"version": "1.0.0",
-	"minAppVersion": "0.16.2",
-	"description": "Wrap, unwrap, and absolutely indent Markdown quotes and callouts while protecting metadata lines and source links.",
+	"minAppVersion": "1.0.0",
+	"description": "Wrap, unwrap, and absolutely indent Markdown quotes and callouts with multi-cursor support and custom protection rules.",
 	"author": "Remyex",
 	"authorUrl": "https://github.com/Remyex",
 	"isDesktopOnly": false
