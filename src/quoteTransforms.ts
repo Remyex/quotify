@@ -301,8 +301,13 @@ export function transformAbsoluteIndent(
 			continue;
 		}
 		if (indent) {
-			newLines.push('\t' + line);
-			edits.push({ shift: 1, at: 0 });
+			if (line.length === 0) {
+				newLines.push(line);
+				edits.push(NO_EDIT);
+			} else {
+				newLines.push('\t' + line);
+				edits.push({ shift: 1, at: 0 });
+			}
 			continue;
 		}
 
