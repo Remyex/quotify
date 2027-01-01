@@ -181,23 +181,26 @@ export class QuotifySettingTab extends PluginSettingTab {
 				});
 			});
 
-		new Setting(containerEl).setName('Protection rules').setHeading();
+		const rulesHeader = containerEl.createDiv({ cls: 'quotify-section-header' });
+		const rulesHeaderText = rulesHeader.createDiv({ cls: 'quotify-section-header-text' });
+		new Setting(rulesHeaderText).setName('Protection rules').setHeading();
+		rulesHeaderText.createDiv({
+			cls: 'quotify-section-intro',
+			text: 'Define custom lines or asymmetric blocks to skip when protection is applied.',
+		});
 
-		new Setting(containerEl)
-			.setName('Custom rules')
-			.setDesc('Define custom lines or asymmetric blocks to skip when protection is applied.')
-			.addButton((button) => {
-				button
-					.setButtonText('Add rule')
-					.setCta()
-					.onClick(() => {
-						new ProtectionRuleModal(this.app, null, (newRule) => {
-							this.host.pluginSettings.rules.push(newRule);
-							this.host.scheduleSaveSettings();
-							this.refreshTableSection();
-						}).open();
-					});
-			});
+		const addRuleBtn = rulesHeader.createEl('button', {
+			type: 'button',
+			cls: 'mod-cta quotify-add-rule-btn',
+			text: 'Add rule',
+		});
+		addRuleBtn.addEventListener('click', () => {
+			new ProtectionRuleModal(this.app, null, (newRule) => {
+				this.host.pluginSettings.rules.push(newRule);
+				this.host.scheduleSaveSettings();
+				this.refreshTableSection();
+			}).open();
+		});
 
 		this.renderToolbar(containerEl);
 		this.tableWrapEl = containerEl.createDiv({ cls: 'quotify-table-wrap' });
