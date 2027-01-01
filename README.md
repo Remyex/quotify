@@ -1,29 +1,26 @@
 # Quotify
 
-A lightweight, mobile-friendly Obsidian plugin to wrap, unwrap, and absolutely indent Markdown quote and callout blocks (`> `) — with multi-cursor support and fully user-defined protection rules.
+A lightweight, mobile-friendly Obsidian plugin to wrap, unwrap, and absolutely indent Markdown quote and callout blocks (`> `) — with multi-cursor support and custom protection rules.
 
 ## Why use this?
 
 Working with nested Markdown quotes and callouts in Obsidian gets tedious quickly:
 
-- Pressing `Tab` inside a blockquote indents the text *after* `>`, instead of shifting the entire block (including its `>` markers) to align nested callouts inside lists or math sections.
-- Wrapping multi-paragraph selections breaks a callout in half whenever blank lines sit between paragraphs, or accidentally wraps hidden comments, YAML frontmatter, or metadata lines from other plugins.
-- Unwrapping or re-wrapping mixed-depth blocks easily strips `>` markers from nested callouts at the wrong indentation level.
+- Pressing `Tab` inside a quote indents only the text *after* `>`, instead of shifting the whole block (including its `>` markers) to align nested callouts inside lists or math blocks.
+- Wrapping multi-paragraph selections breaks a callout in half whenever blank lines sit between paragraphs, or accidentally wraps YAML frontmatter, comments, or metadata lines from other plugins.
+- Adding or removing layers across mixed-depth blocks can easily disturb nested callouts at another indentation level.
 
-**Quotify** solves this with four predictable editor commands and an optional, empty-by-default rule engine — all locally inside Obsidian, using only the public Obsidian API and zero runtime dependencies.
+**Quotify** solves this with four predictable editor commands and opt-in protection rules — all locally inside Obsidian.
 
 ## Features
 
-- **Depth-aware quote wrapping and unwrapping:** Adds (`> `) or removes (`> ` / `>`) exactly one blockquote layer at the leading indentation level of the first non-protected, non-blank line in each selection. Nested quotes at other depths are never stripped by accident.
-- **Smart blank-line handling:** Consecutive blank lines strictly between unprotected content lines are wrapped along with the block so quotes and callouts stay contiguous, while leading/trailing blank lines and blank lines adjacent to protected lines remain untouched.
-- **Absolute block indentation:** Shifts entire blocks — including leading `>` markers — right by a tab (`\t`) or left by a tab (or up to 4 spaces) at column 0. Completely empty lines stay clean instead of gaining trailing tabs.
-- **Consistent full-line selection and symmetric boundaries:** All four commands operate on full lines regardless of whether you select a single word or multiple paragraphs, preserve forward/backward selection direction, keep cursor shifts consistent across repeated keypresses, and exclude boundary lines where zero characters are selected (selection starting at the end of a non-empty line or ending at column 0 of the next line).
-- **Full multi-cursor support:** Works across multiple cursors and selections (`Option/Alt + click`), merges overlapping ranges so a line is never transformed twice, keeps adjacent lines at different indents independent, and preserves every cursor position.
-- **Clean undo history:** No-op commands (such as unwrapping plain text or running on all-protected selections) skip editor writes completely so `Cmd/Ctrl + Z` is never polluted.
-- **Empty-by-default protection system:** Ships with no hardcoded rules and no presets. Enable optional **YAML frontmatter** protection (`---` at line 0), optionally extend protection to **Remove quote/callout layer** and **Indent/Unindent**, and define your own **Prefix**, **Exact line**, **Regular expression**, or asymmetric **Block (start and end)** rules.
-- **Compact settings table and rule modal:** Manage rules in a theme-aware, responsive table with live multi-word search, search-scope menu, filter pills with live counts, view-only natural sorting, and a clean modal with vertically resizable, ligature-free monospace pattern fields and live validation.
-- **Safe persistence:** Validates `data.json` on load and debounces/serializes writes (flushed on closing settings and on unload) to prevent write races in cloud-synced vaults such as iCloud Drive.
-- **Mobile compatible:** Zero runtime dependencies, 100% public Obsidian API, and responsive desktop/mobile settings layout.
+- **Depth-aware quote wrapping and unwrapping:** Adds (`> `) or removes (`> ` / `>`) one blockquote layer at the indentation level of the first line in each selection, leaving nested quotes at other depths untouched.
+- **Smart blank-line handling:** Keeps consecutive blank lines between paragraphs inside the same quote or callout block while leaving leading, trailing, and protected-adjacent blank lines untouched.
+- **Absolute block indentation:** Shifts entire blocks — including leading `>` markers — right by a tab (`\t`) or left by a tab (or up to 4 spaces) at column 0, without adding tabs to empty lines.
+- **Full-line selection and cursor preservation:** Works on full lines even from a partial selection, keeps forward/backward selection direction and cursor positions across repeated keypresses, and ignores boundary lines where zero characters are selected.
+- **Multi-cursor support:** Works across multiple cursors and selections (`Option/Alt + click`), merging overlapping ranges automatically.
+- **Custom protection rules:** Optionally protect YAML frontmatter (`---` at line 0) and define your own **Prefix**, **Exact line**, **Regular expression**, or **Block (start and end)** rules to skip lines during wrapping — and optionally during unwrapping and indenting too.
+- **Mobile compatible:** Works on desktop and mobile (iOS and Android).
 
 ## How to use
 
@@ -31,7 +28,7 @@ Working with nested Markdown quotes and callouts in Obsidian gets tedious quickl
 
 All commands work in Markdown notes and Canvas cards and are best bound to hotkeys in **Settings → Hotkeys**.
 
-#### Nested callout inside a list (anchor indentation)
+#### Nested callout inside a list
 
 ```markdown
 - Item 1
@@ -45,7 +42,7 @@ All commands work in Markdown notes and Canvas cards and are best bound to hotke
   	> > [!note] Hint
   	> > Use the identity
   ```
-- Select all 3 lines and run **Add quote/callout layer** → anchors to line 1 (column 0) and wraps the whole block cleanly:
+- Select all 3 lines and run **Add quote/callout layer** → wraps the whole block at column 0:
   ```markdown
   > - Item 1
   > 	> > [!note] Hint
@@ -68,13 +65,8 @@ All commands work in Markdown notes and Canvas cards and are best bound to hotke
 ### 2. Configure protection rules (optional)
 
 1. Open **Settings → Quotify**.
-2. Under **Protection**, optionally enable:
-   - **Protect YAML frontmatter** — skips a closed YAML frontmatter block starting at line 0 (`---` … `---` or `...`).
-   - **Apply protection when removing layers** — skips protected lines during **Remove quote/callout layer**.
-   - **Apply protection to indent and unindent** — skips protected lines during **Indent/Unindent block (absolute)**.
-3. Under **Protection rules**, select **Add rule** to create custom rules.
-4. Use the search bar (with scope selector and `×` clear button), filter pills (**All**, **Enabled**, **Disabled**, **Prefix**, **Exact**, **Regex**, **Block**), and sort menu (**Order added**, **Name**, **Pattern**, **Type**, **Status**) to browse and manage rules.
-5. Toggle any rule inline, select the edit (`pencil`) button to modify it, or select `trash` to delete it.
+2. Under **Protection**, optionally enable **Protect YAML frontmatter**, **Apply protection when removing layers**, or **Apply protection to indent and unindent**.
+3. Under **Protection rules**, select **Add rule** to create rules, and toggle, edit, filter, or delete them anytime from the rules list.
 
 ## Commands
 
@@ -82,36 +74,29 @@ All 4 commands are available from the Command Palette (and in **Settings → Hot
 
 | Command | Command ID | Action | Uses protection? |
 | --- | --- | --- | --- |
-| **Add quote/callout layer** | `quotify:integrate` | Adds one `> ` layer at the anchor indentation level | Always |
-| **Remove quote/callout layer** | `quotify:unintegrate` | Strips one `> ` or `>` layer at the anchor indentation level | Optional (off by default) |
+| **Add quote/callout layer** | `quotify:integrate` | Adds one `> ` layer at the selection's anchor indent | Always |
+| **Remove quote/callout layer** | `quotify:unintegrate` | Strips one `> ` or `>` layer at the selection's anchor indent | Optional (off by default) |
 | **Indent block (absolute)** | `quotify:indent-block` | Inserts `\t` at column 0 on non-empty lines | Optional (off by default) |
 | **Unindent block (absolute)** | `quotify:unindent-block` | Removes one `\t` or up to 4 spaces from column 0 | Optional (off by default) |
 
-## Protection rules
+## Protection rule types
 
-All protection toggles and rules start **empty/off by default** — Quotify never skips lines unless you configure it to.
-
-| Match type | How it matches | Notes |
-| --- | --- | --- |
-| **Prefix** | Trimmed line starts with the pattern | Optional case sensitivity |
-| **Exact line** | Full trimmed line equals the pattern | Prevents false positives on normal sentences |
-| **Regular expression** | JavaScript `RegExp` tested against each trimmed line | Validated live in the modal; invalid patterns are ignored safely |
-| **Block (start and end)** | Opens on a trimmed line starting with the start marker; closes on the end marker | Must be asymmetric (`start !== end`); scans upward to line 0 for mid-block selections; optional **End marker on its own line** toggle |
-
-> **Why are symmetric block markers (such as `%%` … `%%`) disallowed?**
-> With identical start and end markers, a single unclosed marker earlier in a long note flips the open/closed state of the rest of the file. Blocking symmetric rules keeps protection predictable; single-line comments such as `%% ... %%` can still be matched cleanly with a **Regular expression** rule.
+| Match type | How it matches |
+| --- | --- |
+| **Prefix** | Trimmed line starts with the pattern |
+| **Exact line** | Full trimmed line equals the pattern |
+| **Regular expression** | JavaScript `RegExp` tested against each trimmed line |
+| **Block (start and end)** | Opens on a trimmed line starting with the start marker and closes on the end marker (with optional **End marker on its own line** toggle) |
 
 ## Limitations
 
 1. **Quote layers only:** Quotify manages `> ` blockquote prefixes and absolute indentation. It does not insert callout headers (such as `> [!note]`) or fold/unfold callouts.
-2. **Asymmetric block rules only:** Block rules require distinct start and end markers; symmetric delimiters are blocked during validation and ignored by the engine.
-3. **Tab character for indent:** **Indent block (absolute)** always inserts `\t` (and **Unindent block** removes `\t` or 1–4 spaces) rather than reading Obsidian's private editor tab/space configuration, keeping Quotify 100% on the public Obsidian API.
-4. **No built-in presets:** Protection rules start empty so you stay in full control of which lines are skipped.
+2. **Asymmetric block rules only:** Block rules require distinct start and end markers (for example `<!--` and `-->`). Single-line symmetric comments (such as `%% ... %%`) can be matched with a **Regular expression** rule instead.
+3. **Tab character for indent:** **Indent block (absolute)** inserts `\t`, and **Unindent block (absolute)** removes `\t` or up to 4 leading spaces.
 
 ## Compatibility
 
 - **Obsidian:** `v1.0.0+` (desktop and mobile, iOS and Android).
-- **Public API only:** Uses only documented Obsidian APIs (`Plugin`, `Editor`, `Notice`, `Modal`, `Menu`, `PluginSettingTab`) with no monkey-patching or undocumented internals.
 
 ## Installation
 
@@ -131,7 +116,7 @@ All protection toggles and rules start **empty/off by default** — Quotify neve
 ## Privacy & Network
 
 - Operates **100% offline** with zero telemetry, analytics, network requests, or remote code execution.
-- Reads and writes only the active editor buffer inside your vault and its own settings file (`data.json`).
+- Uses only the public Obsidian API and reads/writes only the active editor buffer and its own settings file (`data.json`).
 
 ## Development
 
@@ -140,32 +125,32 @@ npm install
 npm run dev    # watch mode with inline sourcemaps
 npm run build  # type-check + production bundle (main.js)
 npm run lint   # run ESLint (eslint-plugin-obsidianmd)
-npm test       # run zero-dependency node:test unit & compiled main.js suite
+npm test       # run zero-dependency node:test suite
 ```
 
 ### Source structure
 
 ```text
 src/
-├── main.ts               # Plugin lifecycle and debounced/serialized settings persistence
-├── types.ts              # Settings interfaces, defaults, editor types, command specs
-├── settings.ts           # Settings sanitization and searchable/filterable rules table UI
-├── protection.ts         # Pure protection rule engine and validation (no obsidian imports)
-├── quoteTransforms.ts    # Pure range, anchor-indent, blank-line, and transform helpers
-├── editorActions.ts      # Multi-cursor Obsidian Editor bridge with no-op Undo guard
+├── main.ts               # Plugin lifecycle and settings persistence
+├── types.ts              # Settings interfaces, defaults, and command specs
+├── settings.ts           # Settings validation and QuotifySettingTab UI
+├── protection.ts         # Protection rule engine and validation
+├── quoteTransforms.ts    # Pure line, range, indent, and quote transforms
+├── editorActions.ts      # Multi-cursor Obsidian Editor bridge
 ├── commands/
-│   └── index.ts          # Command registration using editorCallback
+│   └── index.ts          # Command registration
 └── ui/
-    ├── ruleModal.ts      # Modal for adding/editing rules with resizable monospace fields
-    ├── rulesTableData.ts # Pure search, filter, count, and natural sort helpers
-    └── rulesTableMenus.ts # Native Obsidian menus for sorting and search scope
+    ├── ruleModal.ts      # Add/edit protection rule modal
+    ├── rulesTableData.ts # Search, filter, count, and sort helpers
+    └── rulesTableMenus.ts # Sort and search-scope menus
 
 tests/
-├── helpers.mjs           # In-memory TS loader, mock Editor, and compiled main.js harness
-├── protection.test.mjs   # Rule validation, frontmatter, and line/block engine tests
-├── quoteTransforms.test.mjs # Range boundaries, anchor indent, blank lines, transform tests
-├── rulesTableData.test.mjs  # Search, filter, count, and natural sorting tests
-└── plugin.integration.test.mjs # End-to-end tests against main.js (multi-cursor, persistence)
+├── helpers.mjs           # In-memory TS loader, mock Editor, and main.js harness
+├── protection.test.mjs   # Protection rule engine tests
+├── quoteTransforms.test.mjs # Range, indent, blank-line, and transform tests
+├── rulesTableData.test.mjs  # Table search, filter, and sort tests
+└── plugin.integration.test.mjs # End-to-end tests against compiled main.js
 ```
 
 ## License
