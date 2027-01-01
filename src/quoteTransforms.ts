@@ -1,5 +1,10 @@
 import { EditorPos, OrderedSelection } from './types';
 
+export interface LineEdit {
+	shift: number;
+	at: number;
+}
+
 export interface LineTransformResult {
 	newLine: string;
 	newCursorCh: number;
@@ -8,7 +13,36 @@ export interface LineTransformResult {
 
 export interface BlockTransformResult {
 	newLines: string[];
-	shifts: number[];
+	edits: LineEdit[];
+}
+
+const LEADING_INDENT_RE = /^[ \t]*/;
+const NO_EDIT: LineEdit = { shift: 0, at: 0 };
+
+/**
+ * Extracts leading spaces and tabs from a line.
+ */
+export function getLeadingIndent(line: string): string {
+	return line.match(LEADING_INDENT_RE)?.[0] ?? '';
+}
+
+/**
+ * Returns the leading indent of the first non-protected, non-blank line in `lines`.
+ */
+export function resolveAnchorIndent(
+	lines: readonly string[],
+	protectedMask?: readonly boolean[],
+): string {
+	for (let i = 0; i < lines.length; i++) {
+		if (protectedMask?.[i]) {
+			continue;
+		}
+		const line = lines[i] ?? '';
+		if (line.trim() !== '') {
+			return getLeadingIndent(line);
+		}
+	}
+	return '';
 }
 
 /**
@@ -48,34 +82,48 @@ export function resolveTargetLineRange(
 	return { startLine, endLine };
 }
 
+function applyEditToColumn(ch: number, edit: LineEdit): number {
+	if (edit.shift === 0) {
+		return ch;
+	}
+	if (edit.shift > 0) {
+		return ch >= edit.at ? ch + edit.shift : ch;
+	}
+	// Removal starting at edit.at: clamp cursors inside removed prefix to edit.at
+	if (ch <= edit.at) {
+		return ch;
+	}
+	return Math.max(edit.at, ch + edit.shift);
+}
+
 /**
- * Applies per-line character shifts back onto ordered selection endpoints,
+ * Applies per-line character edits back onto ordered selection endpoints,
  * leaving excluded boundary lines unchanged and clamping to column 0.
  */
-export function applyLineShiftsToSelection(
+export function applyLineEditsToSelection(
 	start: EditorPos,
 	end: EditorPos,
 	startLine: number,
-	shifts: readonly number[],
+	edits: readonly LineEdit[],
 ): { start: EditorPos; end: EditorPos } {
 	const startIdx = start.line - startLine;
 	const endIdx = end.line - startLine;
-	const startShift = startIdx >= 0 && startIdx < shifts.length ? (shifts[startIdx] ?? 0) : 0;
-	const endShift = endIdx >= 0 && endIdx < shifts.length ? (shifts[endIdx] ?? 0) : 0;
+	const startEdit = startIdx >= 0 && startIdx < edits.length ? (edits[startIdx] ?? NO_EDIT) : NO_EDIT;
+	const endEdit = endIdx >= 0 && endIdx < edits.length ? (edits[endIdx] ?? NO_EDIT) : NO_EDIT;
 	return {
 		start: {
 			line: start.line,
-			ch: Math.max(0, start.ch + startShift),
+			ch: Math.max(0, applyEditToColumn(start.ch, startEdit)),
 		},
 		end: {
 			line: end.line,
-			ch: Math.max(0, end.ch + endShift),
+			ch: Math.max(0, applyEditToColumn(end.ch, endEdit)),
 		},
 	};
 }
 
 /**
- * Wraps a single line in one blockquote layer (`> `) unless it is protected.
+ * Wraps a single line in one blockquote layer (`> `) right after its leading indent.
  */
 export function transformIntegrateLine(
 	lineText: string,
@@ -86,10 +134,17 @@ export function transformIntegrateLine(
 		return { newLine: lineText, newCursorCh: cursorCh, blocked: true };
 	}
 
-	const keepAtZero = cursorCh === 0 && lineText.startsWith('>');
+	const indent = getLeadingIndent(lineText);
+	const rest = lineText.slice(indent.length);
+	const newLine = indent + '> ' + rest;
+	const keepAtIndent = cursorCh === indent.length && rest.startsWith('>');
+	const newCursorCh = keepAtIndent
+		? cursorCh
+		: applyEditToColumn(cursorCh, { shift: 2, at: indent.length });
+
 	return {
-		newLine: '> ' + lineText,
-		newCursorCh: keepAtZero ? cursorCh : cursorCh + 2,
+		newLine,
+		newCursorCh,
 		blocked: false,
 	};
 }
@@ -112,16 +167,17 @@ function hasAdjacentUnprotectedContent(
 }
 
 /**
- * Wraps all non-protected full lines in `> `.
- * Blank lines between two unprotected content lines (without crossing a protected line)
- * also receive `> ` so blockquotes and callouts do not split.
+ * Wraps all non-protected full lines in `> ` at the indentation level of the
+ * first non-protected content line. Blank lines between two unprotected content
+ * lines (without crossing a protected line) also receive `> ` at that indent.
  */
 export function transformIntegrateSelection(
 	lines: readonly string[],
 	protectedMask: readonly boolean[],
 ): BlockTransformResult {
 	const newLines = lines.slice();
-	const shifts: number[] = Array.from({ length: lines.length }, () => 0);
+	const edits: LineEdit[] = Array.from({ length: lines.length }, () => NO_EDIT);
+	const baseIndent = resolveAnchorIndent(lines, protectedMask);
 
 	for (let i = 0; i < lines.length; i++) {
 		if (protectedMask[i]) {
@@ -132,35 +188,55 @@ export function transformIntegrateSelection(
 		const hasContent = line.trim() !== '';
 
 		if (hasContent) {
-			newLines[i] = '> ' + line;
-			shifts[i] = 2;
+			if (line.startsWith(baseIndent)) {
+				newLines[i] = baseIndent + '> ' + line.slice(baseIndent.length);
+				edits[i] = { shift: 2, at: baseIndent.length };
+			} else {
+				newLines[i] = '> ' + line;
+				edits[i] = { shift: 2, at: 0 };
+			}
 		} else if (
 			hasAdjacentUnprotectedContent(lines, protectedMask, i, -1) &&
 			hasAdjacentUnprotectedContent(lines, protectedMask, i, 1)
 		) {
-			newLines[i] = '> ' + line;
-			shifts[i] = 2;
+			if (line.startsWith(baseIndent)) {
+				newLines[i] = baseIndent + '> ' + line.slice(baseIndent.length);
+				edits[i] = { shift: 2, at: baseIndent.length };
+			} else {
+				const inserted = baseIndent + '> ';
+				newLines[i] = inserted + line;
+				edits[i] = { shift: inserted.length, at: 0 };
+			}
 		}
 	}
 
-	return { newLines, shifts };
+	return { newLines, edits };
 }
 
 /**
- * Strips exactly one leading blockquote prefix (`> ` or `>`) from a line.
+ * Strips exactly one leading blockquote prefix (`> ` or `>`) from `line`
+ * starting at `indent` (default column 0). Leaves lines that do not start
+ * with `indent` untouched so nested quotes at other depths are never stripped.
  */
-export function stripOneQuoteLayer(line: string): { line: string; shift: number } {
-	if (line.startsWith('> ')) {
-		return { line: line.substring(2), shift: -2 };
+export function stripOneQuoteLayerAt(
+	line: string,
+	indent = '',
+): { line: string; edit: LineEdit } {
+	if (!line.startsWith(indent)) {
+		return { line, edit: NO_EDIT };
 	}
-	if (line.startsWith('>')) {
-		return { line: line.substring(1), shift: -1 };
+	const rest = line.slice(indent.length);
+	if (rest.startsWith('> ')) {
+		return { line: indent + rest.substring(2), edit: { shift: -2, at: indent.length } };
 	}
-	return { line, shift: 0 };
+	if (rest.startsWith('>')) {
+		return { line: indent + rest.substring(1), edit: { shift: -1, at: indent.length } };
+	}
+	return { line, edit: NO_EDIT };
 }
 
 /**
- * Removes one blockquote layer from a single line and updates the cursor position.
+ * Removes one blockquote layer from a single line after its leading indent.
  */
 export function transformUnintegrateLine(
 	lineText: string,
@@ -170,36 +246,39 @@ export function transformUnintegrateLine(
 	if (isProtected) {
 		return { newLine: lineText, newCursorCh: cursorCh, blocked: true };
 	}
-	const result = stripOneQuoteLayer(lineText);
+	const indent = getLeadingIndent(lineText);
+	const result = stripOneQuoteLayerAt(lineText, indent);
 	return {
 		newLine: result.line,
-		newCursorCh: Math.max(0, cursorCh + result.shift),
+		newCursorCh: Math.max(0, applyEditToColumn(cursorCh, result.edit)),
 		blocked: false,
 	};
 }
 
 /**
- * Removes one blockquote layer from each non-protected full line.
+ * Removes one blockquote layer from each non-protected full line at the
+ * indentation level of the first non-protected content line.
  */
 export function transformUnintegrateSelection(
 	lines: readonly string[],
 	protectedMask?: readonly boolean[],
 ): BlockTransformResult {
 	const newLines = lines.slice();
-	const shifts: number[] = Array.from({ length: lines.length }, () => 0);
+	const edits: LineEdit[] = Array.from({ length: lines.length }, () => NO_EDIT);
+	const baseIndent = resolveAnchorIndent(lines, protectedMask);
 
 	for (let i = 0; i < lines.length; i++) {
 		if (protectedMask?.[i]) {
 			continue;
 		}
-		const result = stripOneQuoteLayer(lines[i] ?? '');
-		if (result.shift !== 0) {
+		const result = stripOneQuoteLayerAt(lines[i] ?? '', baseIndent);
+		if (result.edit.shift !== 0) {
 			newLines[i] = result.line;
-			shifts[i] = result.shift;
+			edits[i] = result.edit;
 		}
 	}
 
-	return { newLines, shifts };
+	return { newLines, edits };
 }
 
 /**
@@ -212,36 +291,36 @@ export function transformAbsoluteIndent(
 	protectedMask?: readonly boolean[],
 ): BlockTransformResult {
 	const newLines: string[] = [];
-	const shifts: number[] = [];
+	const edits: LineEdit[] = [];
 
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i] ?? '';
 		if (protectedMask?.[i]) {
 			newLines.push(line);
-			shifts.push(0);
+			edits.push(NO_EDIT);
 			continue;
 		}
 		if (indent) {
 			newLines.push('\t' + line);
-			shifts.push(1);
+			edits.push({ shift: 1, at: 0 });
 			continue;
 		}
 
 		if (line.startsWith('\t')) {
 			newLines.push(line.substring(1));
-			shifts.push(-1);
+			edits.push({ shift: -1, at: 0 });
 			continue;
 		}
 
 		const spaceMatch = line.match(/^ {1,4}/);
 		if (spaceMatch && spaceMatch[0]) {
 			newLines.push(line.substring(spaceMatch[0].length));
-			shifts.push(-spaceMatch[0].length);
+			edits.push({ shift: -spaceMatch[0].length, at: 0 });
 		} else {
 			newLines.push(line);
-			shifts.push(0);
+			edits.push(NO_EDIT);
 		}
 	}
 
-	return { newLines, shifts };
+	return { newLines, edits };
 }

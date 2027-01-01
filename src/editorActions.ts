@@ -1,7 +1,7 @@
 import { Editor, Notice } from 'obsidian';
 import { computeProtectedMaskForRange, DocumentLineReader } from './protection';
 import {
-	applyLineShiftsToSelection,
+	applyLineEditsToSelection,
 	BlockTransformResult,
 	orderSelection,
 	resolveTargetLineRange,
@@ -68,7 +68,7 @@ function applyBlockTransform(
 		{ line: endLine, ch: lastLineLength },
 	);
 
-	const shifted = applyLineShiftsToSelection(start, end, startLine, result.shifts);
+	const shifted = applyLineEditsToSelection(start, end, startLine, result.edits);
 	restoreSelection(editor, shifted.start, shifted.end, isReversed);
 }
 
